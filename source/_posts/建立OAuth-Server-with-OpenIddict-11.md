@@ -217,5 +217,343 @@ $base = 'https://tp-caevm-vt01.corpnet.asus/PNP/'
 
 4. api [ecn-rcn] 回歸測試
 {% asset_image api_token-status_test_4.jpg api_token-status_test_4 %}
+#
+#
+#
+---
+## bridgeCode 存放元件（介面 + 記憶體實作 + 契約測試）
 
+這一步在做什麼
 
+建立 bridgeCode 的「保管箱」：
+
+- IBridgeCodeStore：保管箱的規格（存入、取出並作廢、清除過期）。之後 /sso/bridge、redeem 只依賴這個介面。
+- InMemoryBridgeCodeStore：測試機用的記憶體實作。
+- 契約測試：一組「任何實作都必須通過」的測試。這一步先跑記憶體實作；之後的 PostgreSQL 實作會跑同一組測試。
+
+這一步只寫元件和單元測試，不部署、不接上 Unity。Unity 註冊和 Web.config 的切換設定，在下一步 /sso/bridge 真正用到它時再加。
+
+1. 新增 PCBRepairNavi/Services/Sso/BridgeCodeEntry.cs
+``` csharp
+using System;
+
+namespace PCBRepairNavi.Services.Sso
+{
+    /// <summary>
+    /// 一筆 bridgeCode（OAuth repo docs/OAuth2.1-MCP-AuthServer-Design.md 第4.1節）。
+    /// 只存 code 的雜湊，不存原文；時間一律 UTC
+    /// </summary>
+    public class BridgeCodeEntry
+    {
+        /// <summary>SHA256(bridgeCode) 小寫16進位</summary>
+        public string CodeHash { get; set; }
+
+        /// <summary>發 code 時的 nonce，redeem 時比對</summary>
+        public string Nonce { get; set; }
+
+        /// <summary>到期時間（發出後 60 秒）</summary>
+        public DateTime ExpiresAtUtc { get; set; }
+
+        public string UserName { get; set; }
+
+        public string SiteCode { get; set; }
+
+        public int TokenId { get; set; }
+
+        public DateTime TicketExpirationUtc { get; set; }
+    }
+}
+```
+
+2. 新增 PCBRepairNavi/Services/Sso/IBridgeCodeStore.cs
+``` csharp
+using System;
+
+namespace PCBRepairNavi.Services.Sso
+{
+    /// <summary>
+    /// bridgeCode 的儲存。實作必須保證「單次使用」在並行請求下仍成立：
+    /// 同一個 code 同時兌換多次，只有一個請求能取得。
+    /// 目前實作：InMemoryBridgeCodeStore（測試機，單一主機）；PostgreSQL 實作（正式環境，多主機共用）待新增
+    /// </summary>
+    public interface IBridgeCodeStore
+    {
+        /// <summary>儲存一筆 bridgeCode（只存雜湊）。CodeHash 已存在或無法儲存時回傳 false</summary>
+        bool Create(BridgeCodeEntry entry);
+
+        /// <summary>
+        /// 原子性地取出並作廢：codeHash 存在、未使用、未過期時回傳該筆資料，否則回傳 null。
+        /// 不論是否過期，取出後即作廢，不可再次兌換
+        /// </summary>
+        BridgeCodeEntry TryRedeem(string codeHash, DateTime nowUtc);
+
+        /// <summary>刪除已過期的資料，回傳刪除筆數</summary>
+        int DeleteExpired(DateTime nowUtc);
+    }
+}
+```
+
+3. 新增 PCBRepairNavi/Services/Sso/InMemoryBridgeCodeStore.cs
+``` csharp
+using System;
+using System.Collections.Concurrent;
+
+namespace PCBRepairNavi.Services.Sso
+{
+    /// <summary>
+    /// 記憶體實作：只適用單一主機、單一程序（測試機）。
+    /// 多主機時 A 主機發的 code 在 B 主機查不到，正式環境不可使用。
+    /// 必須註冊為單例（Unity ContainerControlledLifetimeManager），否則每個請求各有一份字典
+    /// </summary>
+    public class InMemoryBridgeCodeStore : IBridgeCodeStore
+    {
+        // 上限：避免大量未兌換的 code 佔滿記憶體（正常情況下 60 秒內就會被兌換或過期）
+        private const int MaxEntries = 10000;
+
+        private readonly ConcurrentDictionary<string, BridgeCodeEntry> _entries =
+            new ConcurrentDictionary<string, BridgeCodeEntry>(StringComparer.Ordinal);
+
+        public bool Create(BridgeCodeEntry entry)
+        {
+            if (entry == null || string.IsNullOrEmpty(entry.CodeHash))
+            {
+                return false;
+            }
+
+            if (_entries.Count >= MaxEntries)
+            {
+                DeleteExpired(DateTime.UtcNow);
+                if (_entries.Count >= MaxEntries)
+                {
+                    return false;
+                }
+            }
+
+            return _entries.TryAdd(entry.CodeHash, entry);
+        }
+
+        public BridgeCodeEntry TryRedeem(string codeHash, DateTime nowUtc)
+        {
+            if (string.IsNullOrEmpty(codeHash))
+            {
+                return null;
+            }
+
+            // TryRemove 是原子操作：同一個 key 並行呼叫時，只有一個會成功取出
+            if (!_entries.TryRemove(codeHash, out BridgeCodeEntry entry))
+            {
+                return null;
+            }
+
+            // 已取出即作廢；過期的不回傳
+            return entry.ExpiresAtUtc > nowUtc ? entry : null;
+        }
+
+        public int DeleteExpired(DateTime nowUtc)
+        {
+            int deleted = 0;
+            foreach (var pair in _entries)
+            {
+                if (pair.Value.ExpiresAtUtc <= nowUtc && _entries.TryRemove(pair.Key, out _))
+                {
+                    deleted++;
+                }
+            }
+            return deleted;
+        }
+    }
+}
+```
+
+4. 新增 PCBRepairNavi.Tests/BridgeCodeStoreContractTests.cs
+``` csharp
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using PCBRepairNavi.Models.Sso;
+using PCBRepairNavi.Services;
+using PCBRepairNavi.Services.Sso;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace PCBRepairNavi.Tests
+{
+    /// <summary>
+    /// IBridgeCodeStore 的契約測試：所有實作（記憶體、PostgreSQL）都必須通過同一組測試，
+    /// 保證切換實作時行為完全一致。
+    /// 新增實作時，只要新增一個繼承此類別的 [TestClass] 並實作 CreateStore()，下列測試會自動套用。
+    ///
+    /// bridgeCode 的安全要求（OAuth repo docs/OAuth2.1-MCP-AuthServer-Design.md 第4.1、4.2節；Handoff-ResourceServer.md 第8.5節）：
+    ///   1. 單次使用：取出即作廢，被攔截的 code 不能重複兌換
+    ///   2. 短效：60 秒後失效
+    ///   3. 並行安全：同一個 code 同時兌換多次，只有一個請求能取得
+    /// </summary>
+    public abstract class BridgeCodeStoreContractTests
+    {
+        /// <summary>固定的「現在」時間：測試結果不受執行時間影響</summary>
+        private static readonly DateTime Now = new DateTime(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
+
+        /// <summary>由子類別提供要測試的實作；每個測試都建立新的實例，彼此不互相影響</summary>
+        protected abstract IBridgeCodeStore CreateStore();
+
+        /// <summary>建立一筆測試資料；nonce 依 hash 產生，方便確認取回的是同一筆</summary>
+        private static BridgeCodeEntry NewEntry(string hash, DateTime expiresAtUtc)
+        {
+            return new BridgeCodeEntry
+            {
+                CodeHash = hash,
+                Nonce = "nonce-" + hash,
+                ExpiresAtUtc = expiresAtUtc,
+                UserName = "ucs\\tester",
+                SiteCode = "TW",
+                TokenId = 123,
+                TicketExpirationUtc = Now.AddHours(12),
+            };
+        }
+
+        /// <summary>
+        /// 正常流程：存入一個未過期的 code，兌換時能取回同一筆資料，而且欄位內容正確。
+        /// 抓得到的錯誤：存入或取出時遺失、搞混欄位（例如 PostgreSQL 實作的欄位對應寫錯）。
+        /// </summary>
+        [TestMethod]
+        public void TryRedeem_ValidCode_ReturnsEntry()
+        {
+            var store = CreateStore();
+            Assert.IsTrue(store.Create(NewEntry("h1", Now.AddSeconds(60))));
+
+            var entry = store.TryRedeem("h1", Now);
+
+            Assert.IsNotNull(entry);
+            Assert.AreEqual("nonce-h1", entry.Nonce);
+            Assert.AreEqual("ucs\\tester", entry.UserName);
+            Assert.AreEqual(123, entry.TokenId);
+        }
+
+        /// <summary>
+        /// 單次使用：同一個 code 第一次兌換成功，第二次必須失敗。
+        /// 抓得到的錯誤：兌換後沒有作廢（例如記憶體版用 TryGetValue 而不是 TryRemove、
+        /// PostgreSQL 版沒有把 used 設為 true），被攔截的 code 就能重複使用。
+        /// </summary>
+        [TestMethod]
+        public void TryRedeem_SecondTime_ReturnsNull()
+        {
+            var store = CreateStore();
+            store.Create(NewEntry("h2", Now.AddSeconds(60)));
+
+            Assert.IsNotNull(store.TryRedeem("h2", Now));
+            Assert.IsNull(store.TryRedeem("h2", Now));//不能重複取得bridge code。
+        }
+
+        /// <summary>
+        /// 過期即失效，而且過期的那次兌換也會讓 code 作廢。
+        /// 第一次在到期後 1 秒兌換 → 失敗；接著把時間倒回到期前再兌換 → 仍然失敗，
+        /// 證明「取出即作廢，不論是否通過檢查」（與 MockPnp 行為一致）。
+        /// 抓得到的錯誤：沒檢查到期時間；或過期時只回傳 null 卻沒有作廢，留下可再利用的資料。
+        /// </summary>
+        [TestMethod]
+        public void TryRedeem_Expired_ReturnsNullAndConsumes()
+        {
+            var store = CreateStore();
+            store.Create(NewEntry("h3", Now.AddSeconds(60)));
+
+            Assert.IsNull(store.TryRedeem("h3", Now.AddSeconds(61)));
+            Assert.IsNull(store.TryRedeem("h3", Now));   // 過期那次已作廢，倒回時間也拿不到
+        }
+
+        /// <summary>
+        /// 不存在的 code（例如攻擊者亂猜或竄改過的值）必須回傳 null，不可拋出例外。
+        /// 抓得到的錯誤：查無資料時拋例外，讓 redeem 端點回 500 而不是 400。
+        /// </summary>
+        [TestMethod]
+        public void TryRedeem_UnknownCode_ReturnsNull()
+        {
+            Assert.IsNull(CreateStore().TryRedeem("not-exist", Now));
+        }
+
+        /// <summary>
+        /// 同一個 codeHash 不可存入兩次，第二次回傳 false。
+        /// 抓得到的錯誤：重複時默默覆蓋，讓舊 code 綁定的身分被換掉；
+        /// 或 PostgreSQL 版沒有主鍵／唯一索引，造成同一個 code 對應多筆資料。
+        /// </summary>
+        [TestMethod]
+        public void Create_DuplicateHash_ReturnsFalse()
+        {
+            var store = CreateStore();
+            Assert.IsTrue(store.Create(NewEntry("h4", Now.AddSeconds(60))));
+            Assert.IsFalse(store.Create(NewEntry("h4", Now.AddSeconds(60))));
+        }
+
+        /// <summary>
+        /// 並行安全：20 個請求同時兌換同一個 code，只能有 1 個成功。
+        /// 這是 IBridgeCodeStore 最關鍵的要求：模擬攻擊者攔截到 code 後，與合法請求同時送出。
+        /// 抓得到的錯誤：「先查詢、再刪除／更新」分成兩步（不是原子操作），
+        /// 多個請求可能同時通過查詢，全部拿到資料。
+        /// 註：並行測試有機率性，錯誤的實作偶爾也可能剛好只有 1 個成功；
+        /// 但正確的實作一定每次都通過。
+        /// </summary>
+        [TestMethod]
+        public void TryRedeem_Concurrent_OnlyOneSucceeds()
+        {
+            var store = CreateStore();
+            store.Create(NewEntry("h5", Now.AddSeconds(60)));
+
+            var tasks = Enumerable.Range(0, 20)
+                .Select(_ => Task.Run(() => store.TryRedeem("h5", Now)))
+                .ToArray();
+            Task.WaitAll(tasks);
+
+            Assert.AreEqual(1, tasks.Count(t => t.Result != null));
+        }
+
+        /// <summary>
+        /// 清除過期資料：只刪除已過期的，未過期的仍然可以兌換，並回傳正確的刪除筆數。
+        /// 抓得到的錯誤：時間比較方向寫反，把有效的 code 刪掉（使用者登入到一半失敗）；
+        /// 或過期資料永遠不被清除，資料表／記憶體持續增長。
+        /// </summary>
+        [TestMethod]
+        public void DeleteExpired_RemovesOnlyExpired()
+        {
+            var store = CreateStore();
+            store.Create(NewEntry("expired", Now.AddSeconds(-1)));
+            store.Create(NewEntry("valid", Now.AddSeconds(60)));
+
+            Assert.AreEqual(1, store.DeleteExpired(Now));
+            Assert.IsNotNull(store.TryRedeem("valid", Now));
+        }
+    }
+
+    /// <summary>
+    /// 以記憶體實作執行契約測試（測試機使用）。
+    /// 每個測試呼叫 CreateStore() 都會建立新的實例，所以測試之間的資料不會互相干擾。
+    /// </summary>
+    [TestClass]
+    public class InMemoryBridgeCodeStoreTests : BridgeCodeStoreContractTests
+    {
+        protected override IBridgeCodeStore CreateStore()
+        {
+            return new InMemoryBridgeCodeStore();
+        }
+    }
+}
+```
+
+幾個重點說明
+
+1. 介面比交接文件的提案多了 nowUtc 參數：和第一階段 InternalApiSignature.Verify(..., nowUnixSeconds) 同樣的想法，讓測試能精準控制「現在幾點」，例如 Now.AddSeconds(61) 測過期。正式呼叫時傳 DateTime.UtcNow。
+2. TryRemove 天生原子性：交接文件要求「取出並作廢」必須是單一動作，不能先查再改，否則兩個並行請求可能都通過檢查。ConcurrentDictionary.TryRemove 就是這種單一動作，同一個 key 同時被呼叫 20 次，只有一次會拿到。PostgreSQL 實作則會用 UPDATE ... RETURNING 達到同樣的效果。
+3. 過期的 code 一樣會被作廢：TryRedeem 先取出，再判斷是否過期。所以第一次就算失敗（過期），這個 code 也不能再用，和 MockPnp 的行為一致（交接文件第 8.5 節：「code 一旦取出即作廢，不論後續比對是否通過」）。
+4. nonce 比對不在保管箱裡：保管箱只負責「取出並作廢」，比對 nonce 是 redeem 端點的工作（交接文件第 8.5 節的設計）。
+5. 契約測試：比喻是「保管箱的驗收標準」。記憶體版、PostgreSQL 版都要通過同一份驗收，才能保證切換實作時行為完全一樣。MSTest 會執行抽象基底類別裡的 [TestMethod]，所以之後新增 PostgresBridgeCodeStoreTests : BridgeCodeStoreContractTests 時，7 個測試就自動套用。
+6. MaxEntries 上限：正常情況下，code 60 秒內就會被兌換或過期。這個上限是防止有人大量呼叫 /sso/bridge 卻不兌換，讓記憶體一直增加。
+7. 必須是單例：類別註解裡寫明了。下一步註冊 Unity 時，會用 ContainerControlledLifetimeManager。如果誤註冊成每次建立新的實例，每個請求都會有自己的字典，redeem 就永遠查不到。這種錯誤在第一次整合測試時就會發現。
+
+測試步驟
+
+1. 用 VS「加入 → 新增項目」建立 4 個檔案：先在 PCBRepairNavi/Services/ 底下新增 Sso 資料夾，再放入 3 個檔案；測試檔放在 PCBRepairNavi.Tests。然後建置方案。這一步驗證 C# 7.3 相容、<Compile Include> 有加上。
+2. 測試總管執行 InMemoryBridgeCodeStoreTests。這一步驗證記憶體實作符合契約。
+3. 刻意改壞：把 TryRedeem 的 _entries.TryRemove(codeHash, out BridgeCodeEntry entry) 改成 _entries.TryGetValue(codeHash, out BridgeCodeEntry entry)（只讀不刪），重跑測試，然後改回來。這一步驗證測試真的能抓到「單次使用」被破壞。
+
+請執行後確認
+
+- [ ] 建置成功
+- [ ] InMemoryBridgeCodeStoreTests 的 7 個測試全部通過，之前的測試也都還通過（全部共 16 個）
+- [ ] 改成 TryGetValue 後，TryRedeem_SecondTime_ReturnsNull、TryRedeem_Expired_ReturnsNullAndConsumes、TryRedeem_Concurrent_OnlyOneSucceeds 失敗；改回來後全部恢復通過

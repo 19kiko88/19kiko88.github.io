@@ -10,9 +10,10 @@ tags:
 ---
 ##### 接續上一篇...
 ##### 此篇主要再把MockPnp的部分，實作到真正的PNP專案上
+- POST /api/internal/sso/token-status
+- bridgeCode 存放元件（介面 + 記憶體實作 + 契約測試）
+- GET /sso/bridge
 <!-- more -->
-
-
 #
 #
 #
@@ -557,3 +558,390 @@ namespace PCBRepairNavi.Tests
 - [ ] 建置成功
 - [ ] InMemoryBridgeCodeStoreTests 的 7 個測試全部通過，之前的測試也都還通過（全部共 16 個）
 - [ ] 改成 TryGetValue 後，TryRedeem_SecondTime_ReturnsNull、TryRedeem_Expired_ReturnsNullAndConsumes、TryRedeem_Concurrent_OnlyOneSucceeds 失敗；改回來後全部恢復通過
+#
+#
+#
+---
+## GET /sso/bridge
+
+這一步在做什麼
+
+這是取代 MockPnp 的核心：瀏覽器從 Authorization Server 被導到 PNP 的 /sso/bridge 時，PNP 會：
+
+1. 檢查 return_url 在白名單內
+2. 確認使用者已登入 PNP，而且這次登入沒有被登出（IsTokenActive）
+3. 產生一次性的 bridgeCode，存進第 2 步的保管箱（綁定 nonce）
+4. 把瀏覽器導回 return_url?bridgeCode=...&nonce=...
+
+對照 docs/MCP-EndToEnd-Flow.md，這是流程 ⑦。
+
+這一步單獨測試 bridge：用瀏覽器打 PNP 的 bridge，確認有發出 code 並導回。redeem（兌換 code）在下一步，所以這一步還不會跑完整的登入流程。
+
+先說明兩個設計決定
+1. 未登入時，不需要自己寫導向登入頁的程式
+Web.config:203 的全站 `<deny users="?" />` 會在請求進到 MVC 之前，就把未登入的請求導向 /Account/Login?ReturnUrl=...。這和內部 API 剛好相反：內部 API 靠 `<location path="api">`(<span style="color: red;">網址路徑包含api及api之後的路由，例如：./api/internal</span>) 放行，bridge 刻意不放在 /api/ 底下，就是要讓這條全站規則替我們擋未登入的請求。程式只需要處理「已登入，但 token 已被登出」的情況。
+
+2. 存放元件未設定時，只讓 SSO 失敗，不讓整個網站失敗
+之前我提過「設定值無法辨識時，網站啟動就拋例外（fail fast）」。但 PostgreSQL 實作還沒寫，Web.config 的預設值又是 PostgreSql。如果照原本的設計，這個分支一旦部署到其他環境，整個 PNP 都會啟動失敗，這違反你「不要影響現有功能」的要求。所以改成：只在設定為 InMemory 時註冊；其他值不註冊，/sso/bridge 回 503 並記錄原因，PNP 其他功能完全不受影響。
+
+1. 新增 PCBRepairNavi/Helpers/BridgeCodeHelper.cs
+
+下一步的 redeem 也會用到同一個雜湊方法，所以獨立成一個 helper。
+``` csharp
+using System;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace PCBRepairNavi.Helpers
+{
+    /// <summary>
+    /// bridgeCode 的產生與雜湊（OAuth repo docs/OAuth2.1-MCP-AuthServer-Design.md 第4.1、4.2節）。
+    /// bridge 產生 code 並只儲存雜湊；redeem 以相同方法計算雜湊後查詢
+    /// </summary>
+    public static class BridgeCodeHelper
+    {
+        /// <summary>產生 32 bytes 的密碼學安全隨機值，以 Base64Url 表示（43 字元，可直接放在網址）</summary>
+        public static string GenerateCode()
+        {
+            byte[] bytes = new byte[32];
+            using (var rng = RandomNumberGenerator.Create())
+            {
+                rng.GetBytes(bytes);
+            }
+            return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+
+        /// <summary>SHA256(code) 小寫16進位；保管箱只存這個值，不存 code 原文</summary>
+        public static string Hash(string code)
+        {
+            using (var sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(code ?? string.Empty));
+                return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
+            }
+        }
+    }
+}
+```
+
+2. 新增 PCBRepairNavi/Controllers/SsoBridgeController.cs
+``` csharp
+using PCBRepairNavi.Helpers;
+using PCBRepairNavi.Models.Sso;
+using PCBRepairNavi.Repository;
+using PCBRepairNavi.Services;
+using PCBRepairNavi.Services.Interfaces;
+using System;
+using System.Linq;
+using System.Web;
+using System.Web.Configuration;
+using System.Web.Mvc;
+using System.Web.Security;
+
+namespace PCBRepairNavi.Controllers
+{
+    /// <summary>
+    /// SSO Bridge：Authorization Server 把瀏覽器導來這裡，由 PNP 確認使用者的登入狀態後發出一次性 bridgeCode
+    /// （OAuth repo docs/OAuth2.1-MCP-AuthServer-Design.md 第4.1節；Handoff-ResourceServer.md 第8節）。
+    /// 刻意繼承 Controller 而非 BaseController：BaseController.OnAuthorization 另含 Authority／連線數等限制，與 bridge 的需求不同。
+    /// 未登入的請求由 Web.config 全站 &lt;deny users="?" /&gt; 導向 /Account/Login，不會進到這裡；
+    /// 因此本端點刻意不放在 /api/ 底下（/api 允許未登入的請求）。
+    /// </summary>
+    public class SsoBridgeController : Controller
+    {
+        private const int BridgeCodeLifetimeSeconds = 60;
+        private const int MaxNonceLength = 256;
+        private const int MaxReturnUrlLength = 512;
+
+        private readonly ILogService _logService;
+
+        public SsoBridgeController(ILogService logService)
+        {
+            _logService = logService;
+        }
+
+        [HttpGet]
+        [Route("sso/bridge")]
+        public ActionResult Bridge(string return_url, string nonce)
+        {
+            // 含一次性 code 的轉址不可被快取
+            Response.Cache.SetCacheability(HttpCacheability.NoCache);
+            Response.Cache.SetNoStore();
+
+            // 1. 參數：必填、長度上限、不可含 null byte（SECURITY.md §1.3）
+            if (!SecurityUtils.IsSafeParam(return_url, MaxReturnUrlLength, allowEmpty: false) ||
+                !SecurityUtils.IsSafeParam(nonce, MaxNonceLength, allowEmpty: false))
+            {
+                Log("Rejected. Reason=InvalidParameter");
+                return PlainStatus(400, "Bad Request");
+            }
+
+            // 2. return_url 必須完全符合白名單（防止把 code 送到攻擊者的網址）。不記錄 return_url 原文，避免 log injection
+            if (!IsAllowedReturnUrl(return_url))
+            {
+                Log("Rejected. Reason=ReturnUrlNotAllowed");
+                return PlainStatus(400, "Bad Request");
+            }
+
+            // 3. 登入狀態：取 .ASPXAUTH 解出的 ticket（未登入者已被全站 deny 導向登入頁）
+            var identity = User?.Identity as FormsIdentity;
+            if (identity == null || !identity.IsAuthenticated)
+            {
+                return RedirectToLogin();
+            }
+
+            FormsAuthenticationTicket ticket = identity.Ticket;
+            int tokenId = ParseTokenId(ticket.UserData);
+            string siteCode = ParseUserDataValue(ticket.UserData, "siteCode=");
+
+            try
+            {
+                // 與 BaseController 相同的撤銷檢查：登出後的 .ASPXAUTH 不可再取得 code（SECURITY.md §7.2）
+                if (tokenId <= 0 || !MSSQLDataContext.IsTokenActive(tokenId))
+                {
+                    Log($"Rejected. Reason=TokenInactive User={identity.Name}");
+                    FormsAuthentication.SignOut();
+                    return RedirectToLogin();
+                }
+
+                IBridgeCodeStore store = ResolveStore();
+                if (store == null)
+                {
+                    Log("Rejected. Reason=StoreNotConfigured (check BridgeCodeStore.Provider)");
+                    return PlainStatus(503, "Service Unavailable");
+                }
+
+                // 4. 產生 code，只存雜湊，並綁定 nonce
+                string code = BridgeCodeHelper.GenerateCode();
+                var entry = new BridgeCodeEntry
+                {
+                    CodeHash = BridgeCodeHelper.Hash(code),
+                    Nonce = nonce,
+                    ExpiresAtUtc = DateTime.UtcNow.AddSeconds(BridgeCodeLifetimeSeconds),
+                    UserName = identity.Name,
+                    SiteCode = siteCode,
+                    TokenId = tokenId,
+                    TicketExpirationUtc = ticket.Expiration.ToUniversalTime(),
+                };
+
+                if (!store.Create(entry))
+                {
+                    Log("Rejected. Reason=StoreCreateFailed");
+                    return PlainStatus(503, "Service Unavailable");
+                }
+
+                // 不記錄 code 原文（設計文件第4.2節）
+                Log($"Issued. User={identity.Name} TokenId={tokenId}");
+
+                string separator = return_url.Contains("?") ? "&" : "?";
+                return Redirect(return_url + separator +
+                                "bridgeCode=" + Uri.EscapeDataString(code) +
+                                "&nonce=" + Uri.EscapeDataString(nonce));
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.LogError(ex, "[SsoBridgeController.Bridge]");
+                return PlainStatus(503, "Service Unavailable");
+            }
+        }
+
+        private static bool IsAllowedReturnUrl(string returnUrl)
+        {
+            string configured = WebConfigurationManager.AppSettings["Sso.AllowedReturnUrls"] ?? string.Empty;
+            return configured
+                .Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(u => u.Trim())
+                .Any(u => string.Equals(u, returnUrl, StringComparison.Ordinal));
+        }
+
+        /// <summary>存放元件依 Web.config 註冊；未註冊時回傳 null（只讓 SSO 失敗，不影響網站其他功能）</summary>
+        private static IBridgeCodeStore ResolveStore()
+        {
+            try
+            {
+                return DependencyResolver.Current.GetService<IBridgeCodeStore>();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private ActionResult RedirectToLogin()
+        {
+            // 登入後由 AccountController 依 ReturnUrl 導回（受其 isValidRedirect 檢查）
+            return Redirect(FormsAuthentication.LoginUrl + "?ReturnUrl=" + HttpUtility.UrlEncode(Request.RawUrl));
+        }
+
+        private static int ParseTokenId(string userData)
+        {
+            int tokenId;
+            return int.TryParse(ParseUserDataValue(userData, "tokenId="), out tokenId) ? tokenId : 0;
+        }
+
+        /// <summary>UserData 格式為 "siteCode=xxx;tokenId=123;"（AccountController 登入時寫入）</summary>
+        private static string ParseUserDataValue(string userData, string prefix)
+        {
+            foreach (string segment in (userData ?? string.Empty).Split(';'))
+            {
+                if (segment.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    return segment.Substring(prefix.Length);
+                }
+            }
+            return string.Empty;
+        }
+
+        private ContentResult PlainStatus(int statusCode, string message)
+        {
+            Response.StatusCode = statusCode;
+            Response.TrySkipIisCustomErrors = true;
+            return Content(message, "text/plain");
+        }
+
+        private void Log(string message)
+        {
+            try
+            {
+                _logService.Log("[SSO][bridge] " + message);
+            }
+            catch
+            {
+                // log 失敗不可影響回應
+            }
+        }
+    }
+}
+```
+
+3. 修改 PCBRepairNavi/App_Start/UnityConfig.cs
+
+開頭加上兩個 using：
+``` csharp
+using System.Web.Configuration;
+using PCBRepairNavi.Services.Sso;
+```
+
+在 DependencyResolver.SetResolver(new UnityDependencyResolver(container)); 之前加入：
+``` csharp
+            // SSO bridgeCode 儲存（Handoff-ResourceServer.md 
+            // SSO bridgeCode 儲存（Handoff-ResourceServer.md 第8.5節）：依 Web.config 切換實作，必須為單例。
+            // 尚未支援的值不註冊：只有 /sso/bridge、redeem 回 503，不影響 PNP 其他功能
+            string bridgeCodeStoreProvider = WebConfigurationManager.AppSettings["BridgeCodeStore.Provider"];
+            if (string.Equals(bridgeCodeStoreProvider, "InMemory", System.StringComparison.OrdinalIgnoreCase))
+            {
+                container.RegisterType<IBridgeCodeStore, InMemoryBridgeCodeStore>(new ContainerControlledLifetimeManager());
+            }
+```
+
+4. 修改 PCBRepairNavi/Web.config（第 19～45 行的 `<appSettings>` 裡，加在最後面）
+``` xml
+        <!-- SSO（取代 MockPnp）：bridgeCode 儲存方式與 return_url 白名單（Handoff-ResourceServer.md 第8.5節）。正式環境的白名單須填正式 Authorization Server 網址 -->
+        <add key="BridgeCodeStore.Provider" value="PostgreSql" />
+        <add key="Sso.AllowedReturnUrls" value="" />
+```
+
+5. 修改 PCBRepairNavi/Web.TP-CAEVM-VT01.config（`<appSettings>` 裡加兩行）
+``` xml
+        <add key="BridgeCodeStore.Provider" value="InMemory" xdt:Transform="SetAttributes" xdt:Locator="Match(key)" />
+        <add key="Sso.AllowedReturnUrls" value="https://localhost:7280/connect/authorize/bridge-callback" xdt:Transform="SetAttributes" xdt:Locator="Match(key)" />
+```
+
+6. 新增 PCBRepairNavi.Tests/BridgeCodeHelperTests.cs
+``` csharp
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using PCBRepairNavi.Helpers;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using PCBRepairNavi.Helpers;
+
+namespace PCBRepairNavi.Tests
+{
+    [TestClass]
+    public class BridgeCodeHelperTests
+    {
+        /// <summary>
+        /// 雜湊格式必須是 SHA256 小寫16進位：bridge 存入與 redeem 查詢都用它，格式不同就永遠查不到。
+        /// 對照值為 SHA256("abc") 的標準測試向量
+        /// </summary>
+        [TestMethod]
+        public void Hash_KnownVector_IsLowercaseHex()
+        {
+            Assert.AreEqual("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", BridgeCodeHelper.Hash("abc"));
+        }
+
+        /// <summary>
+        /// code 必須可直接放在網址：43 字元的 Base64Url（不含 + / =），而且每次都不同。
+        /// 抓得到的錯誤：用一般 Base64（含 + / =）造成網址解析錯誤；或亂數來源固定，產生重複的 code
+        /// </summary>
+        [TestMethod]
+        public void GenerateCode_IsUrlSafeAndUnique()
+        {
+            string a = BridgeCodeHelper.GenerateCode();
+            string b = BridgeCodeHelper.GenerateCode();
+
+            Assert.AreEqual(43, a.Length);
+            Assert.IsFalse(a.Contains("+") || a.Contains("/") || a.Contains("="));
+            Assert.AreNotEqual(a, b);
+        }
+    }
+}
+```
+
+幾個重點說明
+
+1. 為什麼 bridge 不放在 /api/ 底下：內部 API 需要「未登入也能進來」，所以放在 /api/。bridge 正好相反，它需要使用者已登入，所以放在 /api/ 以外，讓全站 <deny users="?" /> 自動把未登入的人導向登入頁。路徑 /sso/bridge 和 MockPnp 相同，切換時 Authorization Server 只要改網址。
+2. return_url 白名單是最重要的防護：bridgeCode 等於「這個人的身分證明」。如果 return_url 能被任意指定，攻擊者就能做一個連結，讓已登入 PNP 的人點下去後，把 code 送到攻擊者的網站。所以必須逐字比對白名單（交接文件第 8.4 節「比照 isValidRedirect 精神但更嚴格」）。
+3. 白名單只放在測試機的 transform：Web.config 的預設值是空字串，任何 return_url 都會被拒絕。正式環境要另外設定正式的 Authorization Server 網址。測試機的白名單是 https://localhost:7280/...，因為瀏覽器在你的電腦上，localhost 指的就是你電腦上的 Authorization Server。
+4. 撤銷檢查和 BaseController 相同：從 ticket 的 UserData 取出 tokenId，再用 IsTokenActive 確認。登出後的 .ASPXAUTH 被重播時，也拿不到 code。和 BaseController 不同的是，tokenId 為 0（舊版的 ticket）時一律拒絕，因為之後 token-status 需要用到這個 tokenId。
+5. 只存雜湊：保管箱裡是 SHA256(code)，code 原文只出現在轉址網址裡。log 也只記錄 User 和 TokenId，不記錄 code，也不記錄 return_url 原文（避免 log injection）。
+6. 不快取：含有一次性 code 的轉址回應設成 no-store，避免被瀏覽器或 proxy 快取。
+7. 用 DependencyResolver 取保管箱，而不是建構子注入：如果用建構子注入，而保管箱沒有註冊，Unity 會在建立 Controller 時就失敗，變成 HTML 的 500 錯誤頁。改成在程式裡取，取不到就回 503 並記錄原因，比較好查。
+
+測試步驟
+
+1. 本機：建置，執行全部測試。新增的 BridgeCodeHelperTests 2 個加上原本的 16 個，共 18 個。
+2. 用 tp-caevm-vt01(TEST) 發行到 /PNP（發行前先用修正後的指令確認密鑰檔 XML OK）。
+3. 瀏覽器：先登入測試機的 PNP，在同一個瀏覽器依序開啟：
+
+#: 1
+網址: https://tp-caevm-vt01.corpnet.asus/PNP/sso/bridge?return_url=https%3A%2F%2Flocalhost%3A7280%2Fconnect%2Fauthorize%2Fbridge-callback&nonce=test123
+驗證什麼: 已登入時會發 code 並導回 return_url
+
+結果：
+302導頁到
+https://localhost:7280/connect/authorize/bridge-callback?bridgeCode=9NpqBscUUP8d5ofNcti9t5hzBp-ZVycy6WHAkWpOyxU&nonce=test123
+但因為nonce為測試用的test123，db找不到這筆pending資料，而回應[無效或已過期的 nonce。]
+{% asset_image test_result_1.jpg test_result_1 %}
+────────────────────────────────────────
+#: 2
+網址: 同 #1，但 return_url=https%3A%2F%2Fevil.example%2Fcb
+驗證什麼: 白名單外的網址會被拒絕
+
+結果：不會302導頁，直接回應Bad Request
+────────────────────────────────────────
+#: 3
+網址: https://tp-caevm-vt01.corpnet.asus/PNP/sso/bridge?return_url=https%3A%2F%2Flocalhost%3A7280%2Fconnect%2Fauthorize%2Fbridge-callback（沒有
+  nonce）
+驗證什麼: 參數驗證
+
+結果：不會302導頁，直接回應Bad Request
+────────────────────────────────────────
+#: 4
+網址: 開一個無痕視窗（沒有登入），開啟 #1 的網址
+驗證什麼: 未登入時會被導向登入頁；登入後會被導到哪裡（觀察既有行為）
+
+結果：302導頁回PNP登入頁面
+{% asset_image test_result_4.jpg test_result_4 %}
+────────────────────────────────────────
+
+請執行後確認
+
+- [ ] 18 個測試全部通過
+- [ ] 部署後，PNP 既有頁面正常
+- [ ] #1：網址列最後變成 https://localhost:7280/connect/authorize/bridge-callback?bridgeCode=<43 字元>&nonce=test123。Authorization Server 有沒有開都沒關係：有開的話會顯示 400（它不認得 test123 這個 nonce），沒開的話會顯示「無法連線」。只要網址列出現 bridgeCode= 就算成功
+- [ ] #2、#3：顯示 Bad Request（400）
+- [ ] #4：被導向 PNP 登入頁，網址裡有 ReturnUrl=。請告訴我登入後停在哪一頁：是回到 bridge 並轉到 localhost:7280，還是停在 PNP 首頁？這會決定「未登入的使用者」的體驗要不要另外處理
+- [ ] 回報時，請把 bridgeCode= 後面的值遮掉
+
+

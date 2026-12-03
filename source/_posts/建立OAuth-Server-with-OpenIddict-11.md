@@ -13,6 +13,7 @@ tags:
 - POST /api/internal/sso/token-status
 - bridgeCode 存放元件（介面 + 記憶體實作 + 契約測試）
 - GET /sso/bridge
+- POST /api/internal/sso/redeem
 <!-- more -->
 #
 #
@@ -943,5 +944,282 @@ https://localhost:7280/connect/authorize/bridge-callback?bridgeCode=9NpqBscUUP8d
 - [ ] #2、#3：顯示 Bad Request（400）
 - [ ] #4：被導向 PNP 登入頁，網址裡有 ReturnUrl=。請告訴我登入後停在哪一頁：是回到 bridge 並轉到 localhost:7280，還是停在 PNP 首頁？這會決定「未登入的使用者」的體驗要不要另外處理
 - [ ] 回報時，請把 bridgeCode= 後面的值遮掉
+#
+#
+#
+---
+## POST /api/internal/sso/redeem
 
+這一步在做什麼
 
+OAuth Server 拿到 bridgeCode 後，會用伺服器呼叫這支 API：「這個 code 是誰的？」PNP 從保管箱取出並作廢這個 code，比對 nonce 後，回傳使用者身分。對照 docs/MCP-EndToEnd-Flow.md，這是流程 ⑧。
+
+我比對了 MockPnp 的實作（OAuth.MockPnp/Program.cs:63-103）和 Authorization Server 的接收端（IdentityProviderClient.cs:133 的 RedeemResult(string UserName, string SiteCode, int TokenId, long TicketExpiration)），PNP 的回應格式要和它們完全一致。
+
+這一步先單獨測試 redeem：手動從 bridge 拿一個 code，在 60 秒內用 PowerShell 腳本兌換。整條流程（讓 OAuth Server 改指向 PNP）放在下一步。
+
+修改 PCBRepairNavi/Controllers/InternalSsoApiController.cs（整個檔案換掉）
+
+主要改了三處：
+
+- 新增 Redeem action
+- Log 改成帶端點名稱
+- 新增 ResolveStore
+
+TokenStatus 的邏輯沒有變。
+``` csharp
+using Newtonsoft.Json;
+using PCBRepairNavi.Filters;
+using PCBRepairNavi.Helpers;
+using PCBRepairNavi.Models.Sso;
+using PCBRepairNavi.Repository;
+using PCBRepairNavi.Services;
+using PCBRepairNavi.Services.Interfaces;
+using System;
+using System.Text;
+using System.Web.Mvc;
+
+namespace PCBRepairNavi.Controllers
+{
+    /// <summary>
+    /// Authorization Server（OAuth repo）→ PNP 的 SSO 內部 API（OAuth repo docs/OAuth2.1-MCP-AuthServer-Design.md 第4.4節）。
+    /// 刻意繼承 Controller 而非 BaseController：呼叫端是伺服器，沒有 .ASPXAUTH；存取控制由 [InternalApiHmac] 負責。
+    /// 刻意不套用 CSRF 驗證（伺服器對伺服器），理由見 InternalApiHmacAttribute。
+    /// 路徑必須在 /api/ 底下：Web.config 全站 &lt;deny users="?" /&gt;，只有 &lt;location path="api"&gt; 允許未登入的請求。
+    /// 使用密鑰 B（InternalApi.SsoHmacSecret），與 MCP Server 的密鑰 A 分開：一組外洩只影響一條路徑。
+    /// 路徑與格式須與 OAuth.MockPnp 完全相同，切換時 Authorization Server 只需修改註冊檔網址。
+    /// </summary>
+    [RoutePrefix("api/internal/sso")]
+    [InternalApiHmac("InternalApi.SsoHmacSecret")]
+    public class InternalSsoApiController : Controller
+    {
+        private const int MaxCodeLength = 256;
+        private const int MaxNonceLength = 256;
+
+        private readonly ILogService _logService;
+
+        public InternalSsoApiController(ILogService logService)
+        {
+            _logService = logService;
+        }
+
+        /// <summary>
+        /// 兌換 bridgeCode：取出並作廢，比對 nonce 後回傳使用者身分（流程 ⑧）
+        /// </summary>
+        [HttpPost]
+        [Route("redeem")]
+        public ActionResult Redeem()
+        {
+            RedeemRequest req = null;
+            try
+            {
+                string body = HttpContext.Items[InternalApiHmacAttribute.RawBodyItemKey] as string;
+                req = JsonConvert.DeserializeObject<RedeemRequest>(body);
+            }
+            catch (Exception)
+            {
+                req = null;   // JSON 格式錯誤 → 400
+            }
+
+            if (req == null ||
+                !SecurityUtils.IsSafeParam(req.Code, MaxCodeLength, allowEmpty: false) ||
+                !SecurityUtils.IsSafeParam(req.Nonce, MaxNonceLength, allowEmpty: false))
+            {
+                Log("redeem", "Rejected. Reason=InvalidParameter");
+                return JsonStatus(400, new { message = "Bad Request" });
+            }
+
+            IBridgeCodeStore store = ResolveStore();
+            if (store == null)
+            {
+                Log("redeem", "Rejected. Reason=StoreNotConfigured (check BridgeCodeStore.Provider)");
+                return JsonStatus(503, new { message = "Service Unavailable" });
+            }
+
+            BridgeCodeEntry entry;
+            try
+            {
+                // 取出即作廢：之後的 nonce 比對不論通過與否，這個 code 都不能再用（與 MockPnp 相同）
+                entry = store.TryRedeem(BridgeCodeHelper.Hash(req.Code), DateTime.UtcNow);
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.LogError(ex, "[InternalSsoApiController.Redeem]");
+                return JsonStatus(503, new { message = "Service Unavailable" });
+            }
+
+            if (entry == null)
+            {
+                Log("redeem", "Rejected. Reason=CodeNotFoundUsedOrExpired");
+                return JsonStatus(400, new { message = "Bad Request" });
+            }
+
+            // code 必須是為這個 nonce 發的：防止別人的 code 被接到這個登入流程上（login CSRF）
+            if (!string.Equals(entry.Nonce, req.Nonce, StringComparison.Ordinal))
+            {
+                Log("redeem", $"Rejected. Reason=NonceMismatch User={entry.UserName}");
+                return JsonStatus(400, new { message = "Bad Request" });
+            }
+
+            Log("redeem", $"Succeeded. User={entry.UserName} TokenId={entry.TokenId}");
+
+            // 欄位名稱與型別須符合 Authorization Server 的 RedeemResult(string UserName, string SiteCode, int TokenId, long TicketExpiration)
+            long ticketExpiration = new DateTimeOffset(DateTime.SpecifyKind(entry.TicketExpirationUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
+            return JsonStatus(200, new
+            {
+                userName = entry.UserName,
+                siteCode = entry.SiteCode,
+                tokenId = entry.TokenId,
+                ticketExpiration,
+            });
+        }
+
+        /// <summary>
+        /// 撤銷查詢：refresh_token 換新時，Authorization Server 確認使用者是否已在 PNP 登出
+        /// </summary>
+        [HttpPost]
+        [Route("token-status")]
+        public ActionResult TokenStatus()
+        {
+            TokenStatusRequest req = null;
+            try
+            {
+                string body = HttpContext.Items[InternalApiHmacAttribute.RawBodyItemKey] as string;
+                req = JsonConvert.DeserializeObject<TokenStatusRequest>(body);
+            }
+            catch (Exception)
+            {
+                req = null;   // JSON 格式錯誤、數字溢位 → 400
+            }
+
+            if (req == null || !req.TokenId.HasValue || req.TokenId.Value <= 0)
+            {
+                Log("token-status", "TokenId=- Result=BadRequest");
+                return JsonStatus(400, new { message = "Bad Request" });
+            }
+
+            try
+            {
+                bool active = MSSQLDataContext.IsTokenActive(req.TokenId.Value);
+                Log("token-status", $"TokenId={req.TokenId.Value} Active={active}");
+                return JsonStatus(200, new { active });
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.LogError(ex, "[InternalSsoApiController.TokenStatus]");
+                Log("token-status", $"TokenId={req.TokenId.Value} Result=Error");
+                // 查不到狀態時不可回 active=true；回非 200，Authorization Server 會拒絕 refresh（fail-closed）
+                return JsonStatus(503, new { message = "Service Unavailable" });
+            }
+        }
+
+        /// <summary>存放元件依 Web.config 註冊；未註冊時回傳 null（只讓 SSO 失敗，不影響網站其他功能）</summary>
+        private static IBridgeCodeStore ResolveStore()
+        {
+            try
+            {
+                return DependencyResolver.Current.GetService<IBridgeCodeStore>();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private ContentResult JsonStatus(int statusCode, object payload)
+        {
+            Response.StatusCode = statusCode;
+            Response.TrySkipIisCustomErrors = true;
+            return Content(JsonConvert.SerializeObject(payload), "application/json", Encoding.UTF8);
+        }
+
+        private void Log(string endpoint, string message)
+        {
+            try
+            {
+                _logService.Log("[InternalApi][sso." + endpoint + "] " + message);
+            }
+            catch
+            {
+                // log 失敗不可影響回應
+            }
+        }
+
+        private class RedeemRequest
+        {
+            public string Code { get; set; }
+            public string Nonce { get; set; }
+        }
+
+        private class TokenStatusRequest
+        {
+            public int? TokenId { get; set; }
+        }
+    }
+}
+```
+
+幾個重點說明
+
+1. 和 MockPnp 一模一樣的判斷順序：驗章 → 參數 → 取出並作廢 → 比對 nonce。差別在於：MockPnp 會回傳中文的錯誤原因，PNP 一律只回 {"message":"Bad Request"}（SECURITY.md §2.3、交接文件第 8.4 節），詳細原因（CodeNotFoundUsedOrExpired、NonceMismatch）只寫進 log。OAuth Server 只看狀態碼，所以不受影響。
+2. 為什麼要比對 nonce：bridgeCode 是發給「某一次登入流程」的。如果攻擊者把自己拿到的 code 塞進受害者的登入流程，受害者就會以攻擊者的身分登入（login CSRF）。nonce 把 code 綁定在發出它的那次流程上。
+3. nonce 不符時，code 也已經作廢：因為 TryRedeem 先取出，才比對 nonce。這是刻意的，和 MockPnp 一致：可疑的兌換請求出現時，就讓那個 code 失效，不給第二次機會。
+4. ticketExpiration 用 Unix 秒數：設計文件第 4.4 節的格式。Authorization Server 用它設定 refresh_token 的絕對上限，所以 PNP 的 12 小時登入到期後，就無法再換新 token。
+5. 回應用小寫欄位名稱：userName、siteCode、tokenId、ticketExpiration。Authorization Server 用 JsonSerializerOptions.Web 解析，不分大小寫，但和 MockPnp 一致比較好對照。
+6. 和 bridge 用同一個保管箱：ResolveStore() 取到的是 Unity 註冊的同一個單例。bridge 存進去的 code，redeem 才查得到。這就是 ContainerControlledLifetimeManager 的作用。
+7. 重複的 helper：ResolveStore、JsonStatus 現在在兩三個 Controller 裡都有。功能完成後，可以再抽成共用的基底類別，這一步先不改。
+
+測試步驟
+
+用 tp-caevm-vt01 發行到 /PNP（發行前確認 XML OK）。
+
+準備（PowerShell，先不要按 Enter 執行兌換）：
+``` bash
+cd D:\Homer\Test
+$base = 'https://tp-caevm-vt01.corpnet.asus/PNP/'
+```
+<span style="color: red">先確認 $env:PNP_SSO_HMAC_SECRET 和檔案一致（上一次的比對指令，要印出 True）</span>
+
+取得 code：在已登入 PNP 的瀏覽器開啟（nonce 改成 redeem001）：
+
+https://tp-caevm-vt01.corpnet.asus/PNP/sso/bridge?return_url=https%3A%2F%2Flocalhost%3A7280%2Fconnect%2Fauthorize%2Fbridge-callback&nonce=redeem001
+
+從網址列複製 bridgeCode= 後面的值，60 秒內依序執行：
+``` bash
+$code = '<剛複製的 bridgeCode>'
+```
+
+| # | 指令 | 驗證什麼 |
+|:---:|---|---|
+| 1 | `.\Invoke-PnpInternalApi.ps1 -BaseUrl $base -RelativePath 'api/internal/sso/redeem' -Secret $env:PNP_SSO_HMAC_SECRET -Body ('{"code":"' + $code + '","nonce":"redeem001"}')` | 正確的 code 和 nonce 換得到身分；bridge 和 redeem 共用同一個保管箱 |
+| 2 | 再執行一次 #1 | 單次使用：同一個 code 不能兌換兩次 |
+| 3 | 重新從 bridge 取一個新 code（nonce=redeem002），但兌換時送 `"nonce":"wrong"` | nonce 不符會被拒絕 |
+| 4 | 再從 bridge 取一個新 code，等超過 60 秒後才兌換 | 過期會被拒絕 |
+
+請執行後確認
+
+- [ ] 部署後，PNP 既有頁面正常
+- [ ] #1：200，{"userName":"<你的帳號>","siteCode":"...","tokenId":<數字>,"ticketExpiration":<Unix 秒數>}。userName 應該是你登入 PNP 的帳號
+{% asset_image test_result_2_1.jpg test_result_2_1 %}
+- [ ] #2：400
+{% asset_image test_result_2_2.jpg test_result_2_2 %}
+- [ ] #3：400
+{% asset_image test_result_2_3.jpg test_result_2_3 %}
+- [ ] #4：400
+{% asset_image test_result_2_4.jpg test_result_2_4 %}
+- [ ] 另外，用 #1 拿到的 tokenId 跑一次 token-status，應該回 {"active":true}。這也是第一次驗證 token-status 回 true 的情況
+{% asset_image test_result_2_5.jpg test_result_2_5 %}
+- [ ] 一併回覆：上一步 #4 登入後停在哪一頁
+- [ ] 回報時，請把 bridgeCode 的值遮掉
+#
+#
+#
+---
+到目前為止：
+redeem 全部通過，而且 token-status 第一次回了 active: true。到這裡，PNP 已經完整實作 MockPnp 的三個端點：
+
+| 端點 | 狀態 |
+|---|---|
+| `GET /sso/bridge` | ✅ 確認登入、發 code、return_url 白名單 |
+| `POST /api/internal/sso/redeem` | ✅ 兌換身分、單次使用、nonce 比對、過期 |
+| `POST /api/internal/sso/token-status` | ✅ active: true／false |

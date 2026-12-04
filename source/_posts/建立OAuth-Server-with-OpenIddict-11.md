@@ -9,11 +9,12 @@ tags:
   - OpenIddict
 ---
 ##### 接續上一篇...
-##### 此篇主要再把MockPnp的部分，實作到真正的PNP專案上
+##### 此篇主要再把MockPnp的部分，實作到真正的PNP專案上。最後再讓 Authorization Server 改用 PNP，跑完整流程
 - POST /api/internal/sso/token-status
 - bridgeCode 存放元件（介面 + 記憶體實作 + 契約測試）
 - GET /sso/bridge
 - POST /api/internal/sso/redeem
+- 讓 Authorization Server 改用 PNP，跑完整流程
 <!-- more -->
 #
 #
@@ -1223,3 +1224,78 @@ redeem 全部通過，而且 token-status 第一次回了 active: true。到這�
 | `GET /sso/bridge` | ✅ 確認登入、發 code、return_url 白名單 |
 | `POST /api/internal/sso/redeem` | ✅ 兌換身分、單次使用、nonce 比對、過期 |
 | `POST /api/internal/sso/token-status` | ✅ active: true／false |
+#
+#
+#
+---
+## 讓 Authorization Server 改用 PNP，跑完整流程
+
+這一步在做什麼
+
+到目前為止，PNP 的三個端點都是用腳本個別測試的。這一步把 Authorization Server 的身分來源從 MockPnp 切換到測試機的 PNP，再用 Claude Code 跑一次真正的端到端流程：
+
+Claude Code → Authorization Server → PNP /sso/bridge（你的真實登入）→ PNP redeem
+           → access_token（sub = 你的 PNP 帳號）→ MCP Server → PNP ecn-rcn → UCS
+
+Authorization Server 不用改任何程式，只換註冊資料裡的三個網址。這也正好驗證交接文件第 8.6 節的承諾：「只要規格一致，Authorization Server 不需要修改任何程式」。
+
+1. OAuth repo：新增 OAuth.AuthorizationServer/registration.PnpTest.json
+不修改 registration.Development.json：OAuth repo 的自動化測試（AuthServerFactory.cs:74）會載入它，而且必須繼續指向 MockPnp。
+把 registration.Development.json 整份複製成 registration.PnpTest.json，然後只改 identityProviders 裡的三個網址：
+``` json
+  "identityProviders": [
+    {
+      "providerId": "pnp",
+      "mode": "Bridge",
+      "bridgeUrl": "https://tp-caevm-vt01.corpnet.asus/PNP/sso/bridge",
+      "redeemApiUrl": "https://tp-caevm-vt01.corpnet.asus/PNP/api/internal/sso/redeem",
+      "revocationCheckApiUrl": "https://tp-caevm-vt01.corpnet.asus/PNP/api/internal/sso/token-status",
+      "hmacSecretRef": "IdentityProviders:Pnp:HmacSecret"
+    }
+  ],
+```
+scopes、clients 維持和 registration.Development.json 相同。
+
+2. 然後重新啟動 Authorization Server（OpenIddict 會快取設定，交接文件第 7 節）。這一步不需要啟動 MockPnp。
+<span style="color: red;">預設使用的註冊檔是registration.Development.json</span>。要在下一步驟，把註冊檔更換掉。
+
+3. 套用到開發資料庫。
+``` bash
+cd D:\Homer\Project\OAuth
+dotnet run --project OAuth.Registration -- OAuth.AuthorizationServer\registration.PnpTest.json
+```
+之後要切回 MockPnp：用 registration.Development.json 再執行一次註冊工具，然後重新啟動 Authorization Server。
+
+4. Claude Code：清掉舊的登入，重新登入xd
+舊的 access_token 是 MockPnp 時代發的（sub = test\mockuser），要先清掉：
+- 1. 確認預設瀏覽器已經登入測試機的 PNP（已知限制：沒登入的話，登入後會停在 PNP 首頁，要再按一次 Authenticate）。
+- 2. 在 D:\Homer\Test\mcp 設定好 NODE_EXTRA_CA_CERTS，啟動 claude。
+- 3. /mcp → pnp-mcp → 選擇清除驗證（Clear authentication），再 Authenticate。
+
+幾個重點說明
+1. 為什麼另建一個註冊檔：交接文件第 6 節第 12 步也提過這個做法。registration.Development.json 被 OAuth repo 的自動化測試使用，改掉它會讓測試改連測試機。分成兩個檔案，就能「用哪個檔案執行註冊工具，Authorization Server 就用哪個身分來源」，切換和還原都只要一行指令。
+2. 密鑰不用改：Authorization Server 的 IdentityProviders:Pnp:HmacSecret 就是密鑰 B，PNP 的 InternalApi.SsoHmacSecret 也是同一個值（上次輪替時已確認一致）。
+3. return_url 白名單已經設定好：測試機的 Sso.AllowedReturnUrls 是 https://localhost:7280/connect/authorize/bridge-callback，就是 Authorization Server 送出的 return_url。
+4. 這次的 sub 會是真實帳號：access_token 的 sub 會從 test\mockuser 變成你的 PNP 帳號（例如 ucs\...）。MCP Server 呼叫 ecn-rcn 時，PNP 稽核 log 的 User= 也會是你的帳號，代表身分從 PNP 登入一路傳到了 PNP 的資料存取。
+5. 登出連動：refresh_token 換新時，Authorization Server 會呼叫 PNP 的 token-status。你在 PNP 登出後，access_token 過期（30 分鐘）時就無法再換新，必須重新登入。這驗證了設計文件第 4.3 節的撤銷連動。
+
+測試步驟
+| # | 操作 | 驗證什麼 |
+|:---:|---|---|
+| 1 | 執行註冊工具（`registration.PnpTest.json`） | 設定寫入成功，回傳碼 0 |
+| 2 | Claude Code 清除驗證後重新 Authenticate | 流程 ⑤～⑫ 全程經過真正的 PNP：bridge 讀到你的登入、redeem 換回身分 |
+| 3 | 輸入「請呼叫 pnp-mcp 的 ping 工具」，再輸入「請查詢料號 60NR0BV0-MB5010 的 ECN/RCN 資料」 | sub 是你的 PNP 帳號；完整資料路徑仍然正常 |
+| 4 | （選做）在 PNP 登出，等 access_token 過期（30 分鐘）後，在 Claude Code 再查詢一次 | 登出連動：refresh 會被拒絕，Claude Code 要求重新驗證 |
+
+
+請執行後確認
+- [v] #1：註冊工具顯示「更新身分來源 pnp」之類的訊息，回傳碼 0
+{% asset_image call_registration.jpg call_registration %}
+- [v] #2：/mcp 顯示 pnp-mcp 已連線。Authorization Server 主控台沒有呼叫 localhost:16888 的紀錄
+claude code第一次呼叫/connect/authorize後。會轉址到pnp的登入頁面。登入pnp後(取得authenticate code)，再重新於claude code進行一次authenticate。
+{% asset_image mcp_authenticate.jpg mcp_authenticate %}
+- [v] #3：ping 回傳 user=<你的 PNP 帳號>（不是 test\mockuser）；ECN/RCN 查得到 4 筆資料
+{% asset_image mcp_test.jpg mcp_test %}
+- [v] #4（如果有做）：PNP 登出約 30 分鐘後再查詢，Claude Code 要求重新驗證
+{% asset_image ping_fail.jpg ping_fail %}
+- [ ] 如果 #2 卡住，請告訴我瀏覽器停在哪個網址（遮掉 code、bridgeCode、state、nonce 的值），以及 Authorization Server 主控台在那個時間點的訊息

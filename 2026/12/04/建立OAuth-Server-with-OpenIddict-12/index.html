@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  
+  
+  <title>建立OAuth Server with OpenIddict(12) | HaoAreYou~</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <meta name="description" content="Here&#39;s something encrypted, password is required to continue reading.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="建立OAuth Server with OpenIddict(12)">
+<meta property="og:url" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/index.html">
+<meta property="og:site_name" content="HaoAreYou~">
+<meta property="og:description" content="Here&#39;s something encrypted, password is required to continue reading.">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
+<meta property="article:modified_time" content="2026-12-04T06:39:15.825Z">
+<meta property="article:author" content="John Doe">
+<meta property="article:tag" content="OAuth">
+<meta property="article:tag" content="OpenIddict">
+<meta name="twitter:card" content="summary">
+  
+    <link rel="alternate" href="/atom.xml" title="HaoAreYou~" type="application/atom+xml">
+  
+  
+    <link rel="shortcut icon" href="/favicon.png">
+  
+  
+  
+<link rel="stylesheet" href="/css/style.css">
+
+  
+    
+<link rel="stylesheet" href="/fancybox/jquery.fancybox.min.css">
+
+  
+  
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fork-awesome@1.2.0/css/fork-awesome.min.css">
+
+<meta name="generator" content="Hexo 7.3.0"></head>
+
+<body>
+  <div id="container">
+    <div id="wrap">
+      <header id="header">
+  <div id="banner"></div>
+  <div id="header-outer" class="outer">
+    <div id="header-title" class="inner">
+      <h1 id="logo-wrap">
+        <a href="/" id="logo">HaoAreYou~</a>
+      </h1>
+      
+        <h2 id="subtitle-wrap">
+          <a href="/" id="subtitle">菜鳥工程師，如文章內容有誤請來信指教修正，避免誤人子弟...</a>
+        </h2>
+      
+    </div>
+    <div id="header-inner" class="inner">
+      <nav id="main-nav">
+        <a id="main-nav-toggle" class="nav-icon"><span class="fa fa-bars"></span></a>
+        
+          <a class="main-nav-link" href="/">Home</a>
+        
+          <a class="main-nav-link" href="/archives">Archives</a>
+        
+      </nav>
+      <nav id="sub-nav">
+        
+        
+          <a class="nav-icon" href="/atom.xml" title="RSS Feed"><span class="fa fa-rss"></span></a>
+        
+        <a class="nav-icon nav-search-btn" title="Search"><span class="fa fa-search"></span></a>
+      </nav>
+      <div id="search-form-wrap">
+        <form action="//google.com/search" method="get" accept-charset="UTF-8" class="search-form"><input type="search" name="q" class="search-form-input" placeholder="Search"><button type="submit" class="search-form-submit">&#xF002;</button><input type="hidden" name="sitesearch" value="http://example.com"></form>
+      </div>
+    </div>
+  </div>
+</header>
+
+      <div class="outer">
+        <section id="main"><article id="post-建立OAuth-Server-with-OpenIddict-12" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
+  <div class="article-meta">
+    <a href="/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/" class="article-date">
+  <time class="dt-published" datetime="2026-12-04T06:32:12.000Z" itemprop="datePublished">2026-12-04</time>
+</a>
+    
+  <div class="article-category">
+    <a class="article-category-link" href="/categories/%E5%BE%8C%E7%AB%AF%E9%96%8B%E7%99%BC/">後端開發</a>
+  </div>
+
+  </div>
+  <div class="article-inner">
+    
+    
+      <header class="article-header">
+        
+  
+    <h1 class="p-name article-title" itemprop="headline name">
+      建立OAuth Server with OpenIddict(12)
+    </h1>
+  
+
+      </header>
+    
+    <div class="e-content article-entry" itemprop="articleBody">
+      
+        <div class="hbe hbe-container" id="hexo-blog-encrypt"
+     data-hbe-format="4"
+     data-wpm="Oh, this is an invalid password. Check and try again, please."
+     data-whm="Oh, this is an invalid password. Check and try again, please."
+     data-salt="67dd2050f70d2161f0acdfeda1cab283405fdac014c41b0026a2ef8a1be88b34"
+     data-nonce="b3e3aaf0b0a9ed224395da44"
+     data-kdf-iterations="250000"
+     data-auto-save="false">
+  <script id="hbeData" type="hbeData">
+    3bbf6522affd116a984d81dda24da7ee7d2aa79b02fc2429007252569c7c6c25f6c30acca692d250428a6d03ba1e39eae4d405482d874308470c6887dc332e94fc0a49924950c5f8cfbfce6c211fe0a849ee60d969ec1140012fd83a7fd6281824232272cb72270c5b0925c7c301313ff67495b583e8eb9a4a447d480d7103b5afe227e6814768af121167629689dd66f3509ea90d50da94b5ebea21aec91e45765f12ba651f2b32a8952eb106607f5dc3db3a02fa1413a04110eca6249376f9ca081cf173b1d4b7f9266284738e6b368817b77cfac96de2c495df92fb0be0ae10bbf2041a4484fd4bb17b6c66b99111a37dbe2ee68e484c4da524b80bcf3d5e27c337e3ddd4d045a5549ce964b45f5e3b1990c1e7e89b02228b926a16b0ea613d72228ff8770f57d6308016bf6fa2dfce1caf8019b06360d6220ba9086240ebec4df697404644654059119d2dc8b7cac78aa6c1dc03d9795316c322bb4db2fd0ab2567abb67528e30e53fbff90fc25600aa77b4376af10819b9cf8cddd2546bc71b08e9c5db69c5b54443e7d754bcfe8329114a2ef2b1c6db53ca27b514483d7f4fdf0bc02958f01ef98c1e747024b979e6c8745ac653b88ccd7635293a21b80c9571b2eb8faf134c9fcc535d6b6a73d446437dce412b2e51e22c647511be0fe1f39a57cb725f9ca74744cbce01c42d764736792ad4eb1936b0d340b5b6eb8a541a84902813db36f6343bb3f98a22b4d6966651f7f558fbcc1e4bb2afef996b0e8e592d1d92510bef3eb7ba4c29529e422e29d7b5cfec771310781a395ddc8747b8cec5309e5cffb10d016276bf14fe685b3cc67fa35779206aa86061b75b9d3fad36849787c16b1faf70ca133ea6dac2f1d65dec337cf9645addb525758b15f0fcd0c85172a9916862509369e76ddaeed6f927dd7b6390ba258042a7dee22e1cdea30cb883628c0deb11c2a87132acdfad0bae3fb3915f26153a79037efa7610500d3d3d4c3cfa38568e8c516d45142f1d86ce2ef19f742e2f44692ee58569950ee9f26b23f328f3ad9faa47880d0ed7cd34d6fe7aa59324c19a18798f76cde50611a57a756ccfd148a351135e1715b6ed3637c13512e214e17460e054407024f61323b15a6e3535ecfc2260dc17ea8c5d0e23f5a7beb3b5926b835f796c62a0af27f51b30c8d18f054f7430f26ae106719c9ad3e9f34dd001d5d057ee288709c886e7acb6a69a1e44d63eed456b2b05baee39867832211ab1bc58d37e50343b5ac2c1c1a6c513b14ab5b963e32dcbf2cd742c539a4f04e8e1ea51a9360fec9c5e2e09bbeef6ab0dfe4ff1db186ad14b1ca5b71bc68409a4d882494d6229c81388def11d0b5b025f955f8664c650fb2431882b6b18aea252a2a09a6d974e9fa38d9f0fc06662362b8d4a9978b4f4798072d284406521ea2c97c867333a8576c7b7b577c75618a8b225ac7e12fe777135d7ac0f4bb8909dc9376b583052824784d606f028942308a25521855c92b9116a06f9550dab1e05daa153118d641793e965c6a3d1d9c1588208d77f8403184998a5942684a2352dee859dd31cde194ed9e59434546e651cf1d31c743c28caaaff9228008f36624a949701d70b78451de0089909e895b6fdcb362f3fb7e3bdec2749ef935d2bce684ab70215ac81f5eb1647a094c9a07cdafcd7efce678f30c051a0996af5550d4dff1790cdd6a04900504da580c2aac1cc5d42a8b18ba3dcdcea27ac96a959f79e446b5fff6d9bc6513878e7f948c65e76b3f873afe790c01675ccdcf2c5e721602e43b3d1aaf335885621d9cd9060f808b617b9781a0d059aeb967f2112b6a953ec07cab743680bca4df8fe0a1a099c7e343205c7f96d6d61054c98606d8c9c1eed883625bbeeea83004bb858b45894b0db6eb184b913eeaf45654c3fc1df877b03ec496fc598588b11f6dc85a3ab032328038e53062f3d10f046e3abf6046d9395ba1a7b748d66efa9e0c0b012e3cd664875bf8013610fe792683e971a5b3191233c1720bc01c0e198524abe2416ec1d91726327b03ada8150be74594b919e6b45ec0849a84c40331808a91fcd16b94b4639cbb157aa2cd47d7c8ea71b0c5a20ad8c01b435a2ae0149c76f3bb9acd30ae75c8ff0c9a531c463df849aa78bfaea413beda4f87ea867b0b7f84fb3e3970fdd91dba97f932bf961863c29c17efe26942fb72d529ba5da3342abe26398b14192bd9979f95b81ddb8c728393cd536a91b9d244ea7d75b46b1d518ab6c3b75df4d5efac3bada7decaacead806037765ab8dd91135cb46dbc078872148f347628ce2f6480ba12a104a0b89ea65dd8064490fb0b1de51153aab8003bb02d4d1b0ed02190d1f92f2b8ab1e83c974e95049a07397e3058f189330fca5737f2b332591b5171a09a328f91acaeb4829a837ded7ad53d6e11f5dc391e77ec597eec8289192064d7f6d0401485f3e94dcaa784b3ae5a7a9cc5d5095203de08a361870b3e23b5522365aae713b08f67ca9be24592c7f79f10aad932d5156b1432a0b7cc3241033b250d88136d0cebca7f322dcd3cb6354d69c0d3467ed24521b47e1789aefc907a02929aa45482fb43ac8dd743d116d0cbe7cbbe4c66ba5d222ccae32205ea8cb2dfa0a31a6326199da7ce7ba3119a3e310fb575aeb507388cf84c1a97f7e581bdb2d8bfa172bd2c7c1143f7d6beb88560a3c01eb6f8af188ad50daab5389834295a2206614d2ca22179095151e80ca1683284c47171a5c0396a31a0a38ffdf51b2f37479b261a1dee9d99c734c65024b9a72482e3811dbc6b6d4d89af7fabbcbdb18eff4377baee8451352bb0f8d2d8a7ba49664eb711877338a52453e6887fe74b92ad58103bc149ef3111e1b19906e308949535172bb03286e912faef40f6362929dabbe475661250b83f39d9a4c9338382b8b54431350854d9921d02f820e0dee913858bf6f3319d57e3d32e337539d00d9bae3474393237a649cc8707bddf7a6cf4d80d3b284c4533d0c8fa534bdd59f7757de53cd393efc8ac8b0ea2d43b044dba076ab1166211e3f88e9395ece1a67bffa0009760bbabb6a1443510b5ecb967bd0e64ca9a27669eeaba0e949d9e71775bd915cc9acc912e99172ff987bfbac5ba86ec84f3b6be6fa2207e45b8997fe47579f9ceb73f0cdcd36467998486f78a7e178ca97467652e635d6101bec2d622dfc737d68a363f37ac63a334036e5b256166809e5a0f3cef242290899e26251011d802756875a3876602e06ebd6cb3b70d7a0a9cf67517ed077d22ae4a8892cc18309e349e121ee73e6434f88b7e057320f341fba23175aadd5c256701df36b8f46917bcd5757957037966e00862a195f2d40814c4329811388f94a3c1089d740f680633af02e0c5b313ef18d822913ffb22ec915f461f9e9f5abb08b1b51c77ab7094ffc49d31e5fd5b74281831c7357daf4704150f5eb9be02ae062aedb7efc9d23e2cc50b271dcb0711eb9b5848c8a64a040e551f0181cb29613bce44d59d7f6064f0cda43d6d6afe161ebd7a59d816aa2daf8e33d22193ccc108d43f5147865c4cfb351cdd7493cd1f472b1df0398c84ef3c28c78a5d3dd0719be61e39c15030a9ed83ac3cc4d793de627338e6b104e23806a7aeb987f47f504844808149d8b7194f3ce8e26f38d78fe6886c899810366f07603fc6b88182628fbe304b3a186b853ace019fe023c5eb3a15d0c6b85288a8466b982dc7ffa0c15fb1d24f0b13bb9d3bfc294ce629b5eecc1d355d5cc0080d91ccfac634b7807032bbe3719957e9e26b406d91711b61d422f36839fd39f242a440c1980f769f671994584bff706f780c8838ab55285ca3e3975ea906a7638ce67761b5e38db6fb7abca3718046eda6a8e1e73db41c0074843dff57a9614fb0e20a9141e258b837618702a1337391954499ac6d783dfca5a588145c920b355f1b07fb2fb9ea6e65e75004c2fd261fe618814c59dae58fa8380d202ade7b382eee7fb84a775a11ccf24c7e840efe4e3ed4795bdb8ae4c2ed595b275e3994dd704f67178adaf6d5a6734ee15cf5c9a9c9df20de317fd3e508c491419ab18bb4c529a74f08de38635d25c25d8862ee0b434fc410b0776e839c9c5209e680cec091ecc65c03d616b3ebeb8a8d11b9292b70d44cc25aafdd2b41c2f819678ff62233e4888b41a450d2efd44bdb8c08aed979c141fb85b0aae7eefc3627302e59feaf98179b26dd16c7b6e13ddae636f4c57155e4248cc6a6029ceaa167fa8fc4dc75eb2c338e01ab8f3794ebf16a62865a00a4285adc6c8b19cc83e29ca80543f2391c49933abb2047fa6474bd059a5ce8b9fd7627926cd7f2d6ff95c440a135499ee589a9a791b63e8a54e104df0d9d9133cdf8fe005df1befe3e4331f0ce1bf782542f7f155cc0c3e0643232f46c9f582119b87018b325d3bc958dce569af141c33e94c72a2b51f47b1958cd866917ef3c3c53ed71bc95455569df916661f14c2daaedd125c9f9769b15b878a8b6c4d6fb70e6db616dd2eaba46166159d815b1cd6720d270ef914a6ca8a26c9e13933e868f450541f60d84e3784aae305b967ccfe544eaafd6d16da5d90a56f3269651b360b28cfcc5afcbab9304595551a952763dd001e55edd623f681f48d2244eabe2a155dc51d51761b8af46c52394abc03ed187ca666d86078e72d22a7d2e59188afdc06562a7c26ccceb40d5213b902a2a041265f8637e7f1aaeffe20e049e80bd3f44b1baff7ed0a696d25b14ea1a16b2fedd0d97c0554f3536b2f66d1f054cc8edf0114588f226b17b4837e6b87d143ee8de63145688ad1d03dc19d1a13d1161ee3ecb1e8b3195b3b189bf2bc6e73d54a4a94af1d57296de6051ba0b65923876435824644f2a8fb88beb0a26fc7b0a7ea8df25c1d409052459a0c862a0e1f10c7c05538df21bc9a79481d96457f5f40c7bdecb0cd8fa4622318db40cfade8c4e10cbc4dc2692739049f9fee66033db6458ca01fcf97b1cafab8ffb660485b5c62e2235f82b9dfb8a2a5e0ad9cff30ef09dca48d3957ba27bb3ea6a03290090982597677a6fc7583f3b24d69ba4c1ec258cec1bb268d91bb8c0a0d3cc2df5c0b9242c1acb171b6f86d474c240cdd0d7bd38875dad74f66ebdcdb09b228723588e5a02df1d4b759fe959e85f239f6056c86c7cfcf29b49bd2475b79d3b3bcc134e9297580ba3c670e8fbafd7ef066cfe24210223c16444a389903cab6371e9c4facd05119646c9a538c3cb3567dab27066c9bdaa97880274313c2c1a1e16b5d214c27b06307cffecb68f0594179df7e8ca4481b88ad71dcce7588e0aedd17cf0a2566f521295a1feb6d17e9f7442230b947862856f72b4228f112d9e8f4a6aae3770d99a9ac491a5b61cbee8ba45c560997c30b8ad1a111332ebb96db4070c0d2a41981a7af60ba12d8e90b4b199f964286af5486ede50f993f8ea3a86bdab28d1eb368f18f72a0471e9c39959d4ad7a169aa5d592fc59f98cf28c84ae8213d4e7aabf3e6f2a8afdca99a5efe4f3969a1c47792916c89473903d480a46092c8aab366c5ca675a8dbc00654f2049dfdcce2818c5bf21eae1b6784fc5eb8d2ef20edcff4ef21a8409a385e7bf5237c43546f1c771b9f348ae21363a4ff15f46c472fe6cbfe966846a6d41b77461c783326012a1e2430e129a5886f29f6b4d40e3a20868b1b52298f375056d82035de52564dca9fcd5b3d296c26fa62728e4d868710cd9e7c77e68ea3841a5380a5130acc9bb74a5032b9b34fbf9fab7a57e971ea599fa42c8a88f1cf39eb4bdbb5a3ffdc9c2aa14ad151c66f3b0f4beebeb5f0067c939b6f317b41c9df49be88aca88831546973ee753d795fa8aba5b3fad8887cc391ff6c9662e2d01bd7bd2d1eb791ae0b1a1c31bda1596af1d88c8526e97397375a426a13fb53b9d6965829109fafb8a3acd543d90c19ac6d90a3f479c687d67ffdf47723789cf0f4fd8e51ed596245e00175997d26bfbb756833c2277fc2d60276ec0d8e1617dba6dc1f5c85488e94a808dc993e087359dc5e4360108115dd9982761f90ba7e07269eac526f3c4139ee1bc940cb6cb28181874fbc987deda985a947e4849c23b4bec887e4260c24c11fb5aad68e883baa072dada96ca1efebb5439d043f372d00f5246775c7f22b5d2b7cdcb8ab05e5af90bbd9ab6b426065b6f558f5c444c1814e0151c932e6836f804a5a7d0d48c8a9887562dae244615172c6b1685e969ec9857728838553af7d5ad951124938d72f70db09b43f1791191cc67384ec61798a1c6244bc42800f573ec34bfac0fd1059827252ea4089982287834a854a4007d68c9bd46d89a4a31a22e571b726883f39594f1e1f002e15c61f43cd47cde82fa083fd176ec4e80fbcd9eac5a7af6b9e89031c05f5bf58c5b312e91062905273ab81c42c2b517db94d66f8ec61036419cdcf46955bc3e2670d525b4d837d242dc87dd0767fdef5b840e35aeb0896a772912552dda873b72fa1437f638dda52901230b70017a7a81c93a5769c299613da1f645b2fd822aac02b0459ed3da90dd6497609d054e7a596a86e34f61458def51329d5da8cedb4216871447022f65720bb7af38cb8cc1254b73f7dde4bf0bee426f2bb179fdb0c4fd614afbfe6ef96f003de7173f8f70f00b019f2120d198fe6919b790ba4d7ae3022ae0c456fa6145b3e341d5d37c83b3635e7678332d78513d70fa9c123d9432856a36d71743da3b8b827fbe416316f9cc9af5811bed9219163f2d48a1365f2d3bce8c72ad04a028c2be7bd08bfead600ff55c1a0cb1053f40a08687c7a538d167aec3b1125f5a084f007c8f560e40bb2a8656afd0cdabb2f97766a4770ffc0c356f8c7442347be7c3bd42847eb1e05e33a0be34da62cfa0b2950b1f58101c0e1136c5f1aa0deebdf8e6563a6dcebfe22d2510d5a0bcbf0505ceb11b09760c6086319b3fba4356ce9c8c810ae91a2dc208c298e3c4ec49fd232626a9da01f4ae9dbdcaf73d06a12959faf63ecfd0b5c32eb899b8e1879c758b4f729ce2f19c65f1b0fe18280ed66f810ac69bc791c221604bbf861e576032965cbfb9fa9d8dcc6a835ce80dcd0567a5ea38750b5ea27f62a7e33bfc6d4b28d84ef9861c2d26fd59836855afc7f819e1a9e7e87d887d4e26daf8c241dc3b149358cb008b9dd375f3fe574da75f33fee49fa30e44d32450ccd7138f0d43fa1d4a9be4fdbe86be4d7210884109ef8ca7383faa56b18ccfc169e7db7ad8f4bd994bc11b43071b74118b1ab0b5f55ac1ee4389feb91cbef18c10f560ed8eb09a5d40a3b92317fc6afff2f9822bf96d7270834de1b6876f91b2e8a0ce896d49ac29f77b01e2f547a5bac85e5d3a66bf31b493304c4b088e45a963b469eece88f11ac92bb17ec7107d0b63eb5af2596caadcb7afa3745c7fb4d38d9c4276e04e92647239a2ea82aec18287781f105e600853d9a461f530e2a9d5552cec877c6ad7e2ffabb4d4c79744efccb6b33e2a59c98929696d32b0b73fcdd6ca8f59586604a4581a810153132200efc5ff30f578b787b49e004f3aa7f13ed228183b3b701d084e1c1258d3889f6b5f0a55bac6c6c3c0bec8cb09bc0fcf1bd04a4c132aca045945785b147a16c31ea46b5e4535707a6f036c5c049e6c4efac08f2dd7d767ece8d7ac6e2b25c91d68e42b2de7706aaa2f3884f0e243c8eccaa3ef8e20412971d7f330eb486273e755cded3801a6a2e71d837ff22df39d20658cb23a6a873fddf1533faa743e0a6dd2a80f57aa2ce140721e3c08b569e7239a4d1c468fabb42aaa8820b3381c0991e0d43163112f6c540e6e8fdb70a1720a269fd3442394c4d4585004bc8e7864b99f2f4f96d8c5bb25702b00933483269807dbcdbbc376d1459c2668d0e45a2497be6f5e7cb9a142139e716bdd0bd471fe4df51c9f3b0094fe05cd5310641517f2c0343502c8ef4ec9eb330b9ac8a79f9a3d0223c7e57823dba4d9cb70c3668907fd9363ba31cf4cb0cb33749de2084e4486f8e67e75933e5f5edbeb93c0f55ded2168bc43244a57ff03504894ab50d4f1a5b34d4921594bfbba0fb76234493f9976c9c52c1e26a76c0b2c7ae129981a09c726a8414fca7a25e147f346bbd9421560a9551a099cd4c3c89a5504f3e0b359257facb6805224dc16323a6b705ff4bd72f3644f1f5eded28d10573ce4e309f0c1052f9ceedad9871427cc184b8a1fb5d88dba323ca0a19c1aa9ac16cd24987355f87c1f66388a1f56f8009d098b4a7d774ab40111d76069c68cdba438a26d7f8645748ee91e86f315b11e92b5e6abb0cc2a3c90466a88df1ffd686ca3427e0a8bb4b3230bb993cb0974da78ae8edfad250d2e371a7a9baa83524a1bf315071e2be9278fa77d6c2fbccba88ae0405961aa08b44275348fd859bdd63f52ad8c7d40b2202b2850883698e6b9792e4c8a9cf4e1840e67784cdce549c2ae057a6659db7496a6b410fe63c10548564316adea1f7cc0efeafa24243c906072ae5d6538b6d35f14cf6a296d8dd32a29d4a85d816f022f74e50264f411c059c26c7069539b767d691cef7752631411117c2a551c0a2f2d06dc88e2710d74dcb00753f4a6178424e76af8817280405b53cc86f50f1f5dd3df347cbf51f0c66b7ad9c7936ba46a2af32b3ac6da16a126b27ca61f82d5d8b5506f762671a2244143a4824ba4dce919b29ab7f772e434cbf341bf247f6ab772d4947bd51ddce8eaf8a620d6e5e841206468ef108ba91277c503295b6a49e8f4a4f9a0d4518aa67f632c8dbd6aa1a0dd7fd53b5025afa81cfbed112730a37ca7bbe4cd721fe76b3e112ebcc743300eabcac698a2e097b87b60584d9bf05a8a0ee8dbe82ca40f833d96bf9002712d1dc7c94419a54b0acb51dc72c28aef7ee344a07193206dd314c87a6f937f84c5c9a941af0866921f9a124164fe4dd3fe083437a7dc0ba75c46f68a24521f1a0e3a4fc2789e717681632bcd89fb02abdb0516bf229a24613575cfef16da66d156f3f8f89dd8534a8c640a2ba4610d8425fc7635c95a00aeaf465b0e6921f202c9476cc6fc7143c375a6ce009e76355202c99cd59a5bad7d0ec7f518d5e30bc3f840a1198c260def8e863be3e10c3e641776d0abd68aa1901ec5bdc88de126342ddde7e4d5692996c216da3534f0dcec0abcadaa7345839aad459ccadbfce2b7af9df30ae7ae0420b58e10ee431f19b4bc918a22fca4056bf684310de243299435a179c5951d5079f4a5999efea4843d804fbbe4f6a2f68f7d64d720629c9d43055de5c8323409a5a0be452345186adf2bc9c0dc7e6153a6f843219dfbd52f7f7a26b60f9322b8d3689b870be7edfd63bc5ceab5db797e9722c21724be4655ece8d91d9299c87ea64edd017681008269b7df998f72f72088623ab83f19a21df3f3d07d2c8d98dd28e17395ed39fe69affdb7cae86ee15cb8800ff7e84853e9a59c51b9be65b70588ade488abfa89497220ae53b437858bf6595d24a5f2215dcfcbcb44804f0adb9fecdac6b27fe238da29705f522780b998daf2d96f10fe171127edf31302bfa9612075eb1633ca4685447151a944fd6353182730aa114681de2d975855334ea3ce4b580047936564790dd854b7680aa579fc70b98e8fc23daa2a376b7b3c300ee0dcfc1010561c1af2e1dc5bc227077c0bbbaabbe53a55bc987276e698287a62295cb1e2294a7952d07d83ca34dd7ddf9f92592d4b12bc24d0d7dbf58ac3dad2cbc3295ddb605e59de6ba96b56f714f9f91b5cf8215c2a3ed245dba8137dd067d5e4eaa5ff59be8ac5496eaa2102aec9c8ae661aff78b9d7eec12da66e1c3f25e2c5b0bcfcfdb6c0ad5711e11ef16f07001b54413cd3d74149f644679201d30b18ddbef8a8e92a6c70165c9f695218128f343cc714a8fe33b4724d801894a469826d4d757c38d7267204ce24ad8ad544725f38ddd0bf774ddd0634cbc0995186f5ebe2f101ca4abce886eed625089a951d28fba1b684b9a1b57862ebd0746adc76ab5ffc131eef39e8ac25262d843c87cca33b688cc3a169160e6f5afcd3811f2c4d1a74d7202e567bd0f8c8386ac326f346b6abc0c135462f22af281cc3066de00d8fc00a0e4e22c4d44f6db6826254c379d97af19c9c0ced9608922e700f57fc437e54ba6db32a3c8ac82d4e03ab07e1857a2ea7ca808d2c74e9b32b98196fc6501ae5efee279160d1cce112daf00730ed878c6ee311f0d808042528afe38bb68c21777dec2d98fd33fac9f9947e06723300c82265ff12a06a399e4e157f0247688c3d7efd8a4526c1949cbd2d24486e1589984028d40112006e28fefbeba633c3d0ca2ef9013c78275b338a2872d32eca5aee9de69cde1c4d00a17a6821aea57305498acb06aabe33a9a13788dc89317837c08471512f85550de2252cf5b48cdf06075930385bb3d81ddc231dff66329420cedacff8ed450f1da422b2ef81438b41949fb7c3cd69d6d7577a2737c91e61f1884bc9f6e43493ee2f69bda4abd6557306a95bdc2d447e14ccc66ddea8764a7cde88ac70d93dff4dd739d6d328c490e04064eb717af7844fbb8ad2352b4577187dce6433057b439906bc0e5249184a82df855b76102956f5aafacffefc1c265ec08449141a5b7649601393c785727095a134d86d198e7fbfa5e2c2691d0b89619d2e1fe45f4f99139ef61e16da7aec0cd7e652891d56bde7de19db49b6004c52c926f0cd7f7a2ce568876efd79fe407564f858f83f656101d4100d8d6e53a9e0a8d45b3b8d63e5ba89d41eb3f1c27b334a85484a6ed64cb95fa096f759cee78f51bac8585d74d8c2d42e4145f6a46bfffcc92b20fc559ffcec7735805d2bd89a8ac9e7486165ebb5539dc2632c27e0e37f22f82f643f2c2bb78fdcd57128b99822629a300ec6efc83ab00e266f0ea61fd28e94d45932b62aac44ca1fecaa95317acf9ff099c56572c97a01e7e914ad47e07583a79ff789a166632a914e85bde3243098a58940ec50e1dc007b3a01807bb318efe21b467f2a6c6b8aa461f2814b0e20443fbacadc9e1e8e55cafcb8fae931fd7a2abaa265569da11fb9a6a74f58d89b2272b3164e15896886096c36dcc2653eae7ce9d714dfd86ff434c00808798e475c0c0bbd7bdb03217293ea69393ea589d3fbe9989e2013f89c64a83394c3a4d76e5acf306d166011fbd24a359a7031e9d613659c2bc374b7305cb91be365e8dc8ccf2c3bbf53b4f80f6a9c2d2225f7c6af5bcaa42621bde6dcb5df365ee9827b8cb35dc32d3b077f7e234226d7684d388a821b78b823936429ab71fe677886d0306c922354f50cb26f9aab9955c43267edc82baca15cd51177b85a417429c53ec8f61a8b3665b58c1c65a47ad82d4374cc3fcb11b47b10855b7cf5cc9327f8504e1c1aa6de479b2a2dc92814089a7362460276ff76b4c28bcc3b3522af45289b6bdb754b85aa37c602e854b8ff782277f7db1202c249adaedb071d2f0501c73b39133127cf2b6e823ecef089fd0ef7a33c6491c2dd7587c0570b46598603851f5b14cb8c747986c54e236a5459d4145bc2817d57aadc908848d312bb788048588f7578823aaad6570ebfafed3fc8ae49584e502f07f414f2bcad7bfbbf33d20e51bce29235bfdfc72ac729cecd4ffa4abbf561893b956c431436dd440a09a66c0a050c2acb5767730d6048201499115fef5dedc81e3fb3558797fe3c104c6cc86320acb4b3788cea8b84d7128e009c1b1a071abbde9eb798d2b18421b9b49a1fbecd39eefa2077980d3a38103bf100a63890080f6cbca31cd632844e89ef6574308f6c4a3d73d56ea8d0269bb5a467c2dcdb0860028558df95f5f6cf552a4f243eecf721b8603cd266182f5ea5c4b638c1b60bcef592f386c38ea948ce65a10066c8f0da9007a49726fc86f15851dd8de372e48d512666f92db212462e7f5fa362f4bdb057f2ed416c73bc626dc105049c193ae386735c4bcdc297040531933dfd86c95f75264ebc28de1e021ea2e123091200f763abc51fa4b8980b64bad72502e3511045c25634dba6acdc444c543f7b394e8ab0462e314bfa00e24d12c1cf401a53c9c2163fff5351252e98200ef0d2e75bf4728fcc4252144b50c561765a66ca360f70b4db24323123600e76415a4c6e52062e7163294459ce2905e4caf8acaa501d06e232c76455b17c1cc2687dc5e360888a2dd7191fca92b25540fbc25d810cc9d09d6e7d793c8040365a315b0502f799feb6443e4a11e7e014e5548e85c53e842040492944f6a20c9a9ec013fea10f41b8e94facb7c793ae569a99ab37a8ca1fb0b57cb714b9e0d85c9900e90caee09d41a38b54a0dc046bf6bc32f7658ba4e7fbb23a7ef30570daf193927306ec022957260bfc390fae67cc8213477de5d40815ab2b45e9f1a7fc6e8f9a0f0f29d805dfb90cab741fa3db41a5535ce185b8eb9f5d1d60f6dbd9418d832eb1b93e74543b4e9a3483df034fa01afc8d3193efa30f652efb78aa5c36987d67791e24d3f804336737b8aa61ffa46904b15ad2513a5a580e0a715db1ca3b648d365559a1e85cb2980e61df84c8303fbef429040c21e7f6af644e6ea1f99556adc61e98f4d6fd0ecde3da404204dc81eeae7f60be2689021649b167ea0c4aae401199876b875fe7b4dc0eba6990163d13f0a55703f69d3d3bbbb01f1165af4ca65565aa90ffaae66013bc9415e2d7a51cab131f3115b09dabbe1c20e17649569eed2c6b1d41761bfb489f974c46cfa1663d35935c9caae94f93487d17a51bb27918f0429c7c49c4ee9b7b570e2cd1a9eb56519aa49e73085741726c72aca78a90e6ef801533d72f86729e1844f1122b7ff3f5f929c41115b0351c1dba51825bf5f3d2fba9de65185f105fde3120fe0f8ed27706164f18b552669e5641bcdc1a616d6e5aacbe7ec41b411e8ab4a6895179ec09ed808f1ff083111486a418b13f578234323675fb81dea5e739887cc53b73de062c3c9c74d264a92dd8c511b5deaea70d9a0f676a8e0f5d77d1cd4033717945284f05a40716c59213b2c56ca1d76e344c0324360d5ef6db71d02607ebbf6c5fc57be2e870aeb955a700a18244f002e8493c3f6676f9b8a7636098c854ba30c86aebc2ec457079547003a764c2c26a3fe9be05cdd03a1112b772ee1baf3b7b1d9d0e1d555bd9fff604153ff932456c36a9350adc4893bc6877d766c7c7d9956b38267ac1b95109e8dad9ccaca0411d560a392439317054af03455cf0e69fe43f2ad8de4a8cc965b174540a382e23b80fe6345f8f102cd2b97cc470c814d36fa6b125bbf434ba07486ead2f5713073847fb3cf47b376bbe11e1b3d0adc590c668bccb564630ae57c55ea2616e7daa0cc8f6844f4c3b1249f372159e4d72836a5ad628bd703bc592c4f644db3c01637f592caa2e6d03849b65388ccb644ec0ede29afd6836a2d5796110af4d4fe9849bd6d360820173808a062a52b5334dd6b637508f277b9a8084387be7924cef0d4b44170e6b173b35dd0ccb77324f65466baf3151c437426cc5c47068ba2f0fcd58a268141157bb3e62967c85ebd07636d76f26d25a812a31fc6342a533f8da6a1f77e40b97ac41af1b2d3d4071a1208a2ee85c2c78f0fb9d36ae5b18b914fc3a3b5b7eef9f6d8b9aea850f1f6a15e6c3de644cdaa8a3bdde2a99365486b0a4723a7c711d08b6335a080373ddf2ff4ddbd03d6f38bb327b4c56e9ccdb63f95f50787cd8bcd4861ebeecb863e604f10aa38b5abb9a3ac0f627bdf72eaa2f3189d55a0b062d5127bd69ed577c8a7202001b4d91138572c3871f563dfc5709933584c6814dcd56d5436a0ff97ab30dad12e85d7668597db84f94a7387cd27e401e5a98b9f8ac939f6a557abce2996c626b389c39b70b842b726881fd29d45a4ea33e09c5ee18e6e442d8340702503943f1424c5a6e52bef265bb9e103ae8bd1e9f458b651905cf9e440e28311e76984cccf7892e7e285bb580392b74bad153620b583025423739c71ef3d6fb8b3690794ec29c35d2d64bbb25dea460d2724f7c191b0a3121ae25c581918a5372619cc7f57660d56b44673059b1632448f320a03fae6d0fea14d44f1880e4cc24f54e20ecbf4d710164156f2dd430a898075feb84f95b0407be1ddf93202a47c7b193d40ca5d5bb86552588eba81a3d09a93cbc666a24002ff5a9fc678c6ba924713166a43cf23a4d1a9d6f9368620ebaac33174ee1701e1486b66690e7eda738db683a3509c4cfcceeca5076a5f2f036d98de46380f94fcaa3a835ac27d95bff9ad3fe0dde9c330f89be54f094603f0712448def10d095706e8a4e66e6359f3f95b5acad6897340c005dfc4a114e0e5d40ccdd3eb3cb5ff36804bc9e066ec2b194c891007428bc6e91a548c61f232672cd9210f1c7070fcbdf19158cd82f3cbf62c6b6c3038b840f4e5acbf0243b3302beffba4df55270cd17b86636c52235979cfff1759fe3cbe59fb82f719cd797ea126c39c77061188e539ffbf38ee25d1832183b443afc6c37f9f2d3514fea5e62db5252dd66ad6836c949ca0b7630bc537fd589ddcbb832880bf870ee1e4770c99932e7da27710b75072ab7591be976cbb37aff6511e23f086295c327da4568604cc798d02114f3f874aaba3a06ec87d4aabe7d446f065a60710c82dbed99d7b11027e77746bbb8a6cd5fabfaf9cba13f4f8554221baa796ace8c9453e847ee230adf0de5d0bafafaa8e68001ead0f08a199df5a1237b1fa52331c45ec1bfad1acac0a0946b444480369c1aaa654f81f8ed5f7d050a61614e8d38ee082bf800985b7cbc833fd3ec9efea1d5f25878e859b72a23b9b234de87cc8a0dee560e8f0f3d438a37aeb38d17b926b2f8c1af202d2c7ddd83485115882ac470eb1caedc7c47ae5622119b6135699e966924299986aa359653023b2f6e61665fb5c20887faeee05591cd474c2460da4cf1f298fda9907b0897a1e3b90dc3bc62c497f07f502db8d8f135a363cbd2fea83be7609998bce5a85623c7a20e41db7cd1989354b29a5c9d3d4d443ea8f46aed6637f6ceabe1d8cd9804aa36f48d337dc0999be11c46e7d7825e6d1fb6cf01f48b3f60bb4b21d2a343880aafa4bf28c749e303a059ffa86a9a63bda371fe83fdaf6fdbc0b751da8dfa5a782f3b59aab87cfbf299f8f33d9308d42b282b3dcc1b6274e95412df225b68e6518d8ba5f8a644d3e54bc4e710a3669a8bbc67bde06139432d42e8b8e7e46a2425517b2c9809a1c92cfd05d0955e47281ca89f71aef8ca2b14a75b87c9f839d60f48026a43b6a3badc9d6dfc45f5098c0c71989adf95a053cb89d3780864ac16fb0e4cf33dc160966b9c5a6e503ddf50aa988cf4ebb2e4ee892623db8e516275cf27bb22a8cd1c62c20ff16b451f77f49b58afd61fe8248920be14573e52402f0bc07bb34fd95bc2397c5437b6ab086690a9d53622fe9f6edbb01cc609ede73644ddcc82572ab74db71ce8c30bbb3e2e0bf059167b3bf619c1315bd3a87005c9af7d93a0909bdb159b76a84a3a32eff2ed975f0250ec074e0c498455e0fffb2916632421c22f338adb9280d1b6bcaa6407a7f0f360fe5141331522f4c2e1804fc4cab629c4b7c940529ac1f38ef3b4acf857867104945513a2c22c2ffdebed3df7cc200b110660f3bae2776ca06eb1f669a395ccea6b10b75168e495bac5bc32e30638aa1cbb9db8fdb219b512357bc49030199f0c4e6bf13ea0ba4e39ba19c84954ab477b61aa99b9cdd7fb93762a149eadf08ddfd3fed615e965c236fb9e01c3f124bc6d3e6391d45f2fac5d8d8e3ac93809e357e620e54253cafbad5c7cfa97b23d7d2db4491995d5d21063cd556c97249b40fe7837631585d1c8f2feea784fe2ebdc6cbfde6cd870634284910c234980dd2ede67eebc21b4717981bc62100953de2488096169134b938395a5c604f96d6dd7d63a638372d4744c74a12c82d998382f1af7140707f10d6be3e05318990cb01d30148209c76202960d55efd8edab593b326018c42bf6abb5baa5ed34a75daf943da2ada58eb5160e207ebe882f0411f0fb506a98f936ded0ec65c07e69027f297337fa6a190a6372d7986168a606107246e0047067d3ac7865ef9f9de72cf9550ac7d3070dc59448c71cc76c9bf3fe096a3dfa20d0ac5a10ee8f119211b0d48512d24c3d66638783c29f1fb67c405d6cab6d2007361abcee7f2d55b82773b8d735e981e069f8cd3715df53db31a6adafae7744accbef4cb25d660c92138450e2213ae32e46ced4120a5270dcb82429e0eccca41fc3891ee42e59f2116d7fff2df0d3882db0a333665d79f3c3d7298fe5912762bbe8fc8bcd26ba6b4c3b364196588447176beefc78fa38049190fe4d3d9f9662df6a676132eaf54af41bdfb1b809c8884050d32a1c8858f726e925906154e9fbb7312a5887e7be4bbbd193d0a6d4dd8b39f4052e8a2a721e6afd59a207f63bf564af043696a9ea8bd21bf03dc3f6461603cfa7941aed25aaab2dc668242e8d119467cff53d4bbc63314d44cd965196c61ad18f61c0be43353efe165453b627382f430ea26e8051e5bdbb6cfb2dea52565eed1b649eab3a088234c99e6b02c7bf6bf80be040206cb90217fce68ea18d84e908582236055f105cb65a4bee97ed62dea46b147968a6b2695f69f8e4c7f761fbc29acb7db00333494fb014e63c4121f60e259885ec72763dfd7638b4477d554e95fb9616e6ffb07477a141bbf7e2bf23a1547c9e96c7d95b9a31c4faceaa819a424952fdbdf9da13c77dadcf484eeec5a7e14011b65f5da7234121e69b3bf97b2a29cbcc63dcc6da0337877bf32839ba23f9aa166d180c58a235e0808ba7d032dfdcc66a2f9bc0a721fd8a1e2b15916a83eaca281e4915462cb31634e5e6e28835c6b
+  </script>
+  <div class="hbe hbe-content">
+    <form id="hbeForm" class="hbe hbe-form">
+      <div class="hbe hbe-input hbe-input-default">
+      <input class="hbe hbe-input-field hbe-input-field-default" type="password" id="hbePass">
+      <label class="hbe hbe-input-label hbe-input-label-default" for="hbePass">
+        <span class="hbe hbe-input-label-content hbe-input-label-content-default">Hey, password is required here.</span>
+      </label>
+    </div>
+      <button class="hbe hbe-button" type="submit">Decrypt</button>
+      <div class="hbe hbe-error" role="alert" aria-live="polite"></div>
+    </form>
+  </div>
+</div>
+<script data-pjax src="/lib/hbe.a3b9f59caa.js"></script><link href="/css/hbe.style.css" rel="stylesheet" type="text/css">
+      
+    </div>
+    <footer class="article-footer">
+      <a data-url="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/" data-id="cmx8ma0uw000020n17pfha2du" data-title="建立OAuth Server with OpenIddict(12)" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      
+      
+      
+  <ul class="article-tag-list" itemprop="keywords"><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/OAuth/" rel="tag">OAuth</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/OpenIddict/" rel="tag">OpenIddict</a></li></ul>
+
+    </footer>
+  </div>
+  
+    
+<nav id="article-nav">
+  
+  
+    <a href="/2026/11/27/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-11/" id="article-nav-older" class="article-nav-link-wrap">
+      <strong class="article-nav-caption">Older</strong>
+      <div class="article-nav-title">建立OAuth Server with OpenIddict(11)</div>
+    </a>
+  
+</nav>
+
+  
+</article>
+
+
+</section>
+        
+          <aside id="sidebar">
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Categories</h3>
+    <div class="widget">
+      <ul class="category-list"><li class="category-list-item"><a class="category-list-link" href="/categories/AI%E6%87%89%E7%94%A8/">AI應用</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/Docker/">Docker</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/Google-Cloud/">Google Cloud</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/Trouble-Shooting/">Trouble Shooting</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E5%89%8D%E7%AB%AF%E9%96%8B%E7%99%BC/">前端開發</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E5%BE%8C%E7%AB%AF%E9%96%8B%E7%99%BC/">後端開發</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%B3%87%E5%AE%89/">資安</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Tags</h3>
+    <div class="widget">
+      <ul class="tag-list" itemprop="keywords"><li class="tag-list-item"><a class="tag-list-link" href="/tags/AI/" rel="tag">AI</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/AI%E7%94%A2%E5%87%BA/" rel="tag">AI產出</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Angular/" rel="tag">Angular</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/CDN/" rel="tag">CDN</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Clasp/" rel="tag">Clasp</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Claude-Code/" rel="tag">Claude Code</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Claude-Skill/" rel="tag">Claude Skill</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Cloud-Run/" rel="tag">Cloud Run</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Docker/" rel="tag">Docker</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Docker-Compose/" rel="tag">Docker Compose</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Docker-Volume/" rel="tag">Docker Volume</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/DockerFile/" rel="tag">DockerFile</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Google-App-Script/" rel="tag">Google App Script</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Google-Auth-Platform/" rel="tag">Google Auth Platform</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/IAP/" rel="tag">IAP</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/JWKS/" rel="tag">JWKS</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/JWT/" rel="tag">JWT</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/MCP/" rel="tag">MCP</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/OAuth/" rel="tag">OAuth</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/OOP/" rel="tag">OOP</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/OpenIddict/" rel="tag">OpenIddict</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Side-Project/" rel="tag">Side Project</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Ubuntu/" rel="tag">Ubuntu</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/WSL2/" rel="tag">WSL2</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Webpack/" rel="tag">Webpack</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/docker/" rel="tag">docker</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/n8n/" rel="tag">n8n</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/%E7%89%A9%E4%BB%B6%E5%B0%8E%E5%90%91/" rel="tag">物件導向</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/%E8%B3%87%E5%AE%89/" rel="tag">資安</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Tag Cloud</h3>
+    <div class="widget tagcloud">
+      <a href="/tags/AI/" style="font-size: 18.33px;">AI</a> <a href="/tags/AI%E7%94%A2%E5%87%BA/" style="font-size: 15px;">AI產出</a> <a href="/tags/Angular/" style="font-size: 16.67px;">Angular</a> <a href="/tags/CDN/" style="font-size: 10px;">CDN</a> <a href="/tags/Clasp/" style="font-size: 10px;">Clasp</a> <a href="/tags/Claude-Code/" style="font-size: 10px;">Claude Code</a> <a href="/tags/Claude-Skill/" style="font-size: 10px;">Claude Skill</a> <a href="/tags/Cloud-Run/" style="font-size: 10px;">Cloud Run</a> <a href="/tags/Docker/" style="font-size: 11.67px;">Docker</a> <a href="/tags/Docker-Compose/" style="font-size: 10px;">Docker Compose</a> <a href="/tags/Docker-Volume/" style="font-size: 10px;">Docker Volume</a> <a href="/tags/DockerFile/" style="font-size: 10px;">DockerFile</a> <a href="/tags/Google-App-Script/" style="font-size: 11.67px;">Google App Script</a> <a href="/tags/Google-Auth-Platform/" style="font-size: 10px;">Google Auth Platform</a> <a href="/tags/IAP/" style="font-size: 10px;">IAP</a> <a href="/tags/JWKS/" style="font-size: 10px;">JWKS</a> <a href="/tags/JWT/" style="font-size: 10px;">JWT</a> <a href="/tags/MCP/" style="font-size: 10px;">MCP</a> <a href="/tags/OAuth/" style="font-size: 20px;">OAuth</a> <a href="/tags/OOP/" style="font-size: 10px;">OOP</a> <a href="/tags/OpenIddict/" style="font-size: 20px;">OpenIddict</a> <a href="/tags/Side-Project/" style="font-size: 10px;">Side Project</a> <a href="/tags/Ubuntu/" style="font-size: 13.33px;">Ubuntu</a> <a href="/tags/WSL2/" style="font-size: 13.33px;">WSL2</a> <a href="/tags/Webpack/" style="font-size: 10px;">Webpack</a> <a href="/tags/docker/" style="font-size: 13.33px;">docker</a> <a href="/tags/n8n/" style="font-size: 13.33px;">n8n</a> <a href="/tags/%E7%89%A9%E4%BB%B6%E5%B0%8E%E5%90%91/" style="font-size: 10px;">物件導向</a> <a href="/tags/%E8%B3%87%E5%AE%89/" style="font-size: 11.67px;">資安</a>
+    </div>
+  </div>
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Archives</h3>
+    <div class="widget">
+      <ul class="archive-list"><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/12/">December 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/11/">November 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/10/">October 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/09/">September 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/08/">August 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/07/">July 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/06/">June 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/04/">April 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/03/">March 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/01/">January 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2025/12/">December 2025</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2025/10/">October 2025</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2025/09/">September 2025</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Recent Posts</h3>
+    <div class="widget">
+      <ul>
+        
+          <li>
+            <a href="/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/">建立OAuth Server with OpenIddict(12)</a>
+          </li>
+        
+          <li>
+            <a href="/2026/11/27/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-11/">建立OAuth Server with OpenIddict(11)</a>
+          </li>
+        
+          <li>
+            <a href="/2026/11/24/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-10/">建立OAuth Server with OpenIddict(10)</a>
+          </li>
+        
+          <li>
+            <a href="/2026/11/20/Future-AuthorizationCenter/">Future-AuthorizationCenter</a>
+          </li>
+        
+          <li>
+            <a href="/2026/11/20/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-9/">建立OAuth Server with OpenIddict(9)</a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+
+  
+</aside>
+        
+      </div>
+      <footer id="footer">
+  
+  <div class="outer">
+    <div id="footer-info" class="inner">
+      
+      &copy; 2026 John Doe<br>
+      Powered by <a href="https://hexo.io/" target="_blank">Hexo</a>
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <nav id="mobile-nav">
+  
+    <a href="/" class="mobile-nav-link">Home</a>
+  
+    <a href="/archives" class="mobile-nav-link">Archives</a>
+  
+</nav>
+    
+
+
+<script src="/js/jquery-3.6.4.min.js"></script>
+
+
+
+  
+<script src="/fancybox/jquery.fancybox.min.js"></script>
+
+
+
+
+<script src="/js/script.js"></script>
+
+
+
+
+
+  </div>
+</body>
+</html>

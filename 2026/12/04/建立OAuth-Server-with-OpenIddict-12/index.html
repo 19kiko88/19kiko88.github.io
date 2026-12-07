@@ -14,7 +14,7 @@
 <meta property="og:description" content="接續上一篇… OAuth repo：開發環境的註冊檔改成可設定">
 <meta property="og:locale" content="en_US">
 <meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
-<meta property="article:modified_time" content="2026-12-07T06:57:48.916Z">
+<meta property="article:modified_time" content="2026-12-07T07:01:46.571Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -188,7 +188,7 @@
 </ul>
 <h1 id="-3"><a href="#-3" class="headerlink" title=""></a></h1><h1 id="-4"><a href="#-4" class="headerlink" title=""></a></h1><h1 id="-5"><a href="#-5" class="headerlink" title=""></a></h1><hr>
 <h2 id="PNP-登入成功後直接回到-sso-bridge"><a href="#PNP-登入成功後直接回到-sso-bridge" class="headerlink" title="PNP 登入成功後直接回到 &#x2F;sso&#x2F;bridge"></a>PNP 登入成功後直接回到 &#x2F;sso&#x2F;bridge</h2><p>這一步在做什麼</p>
-<p><span style="color: redl">目前PNP通過驗證登入後，會導頁至PNP首頁，這步驟我們判斷Query String的return_url</span>：當使用者是從 SSO bridge 被導來登入的，登入成功後直接回到 bridge 完成 OAuth 流程，不用回 Claude Code 再按一次 Authenticate。其他所有登入情境（直接登入、點圖網址等）行為完全不變。</p>
+<p><span style="color: red">目前PNP通過驗證登入後，會導頁至PNP首頁，這步驟我們判斷Query String的return_url</span>：當使用者是從 SSO bridge 被導來登入的，登入成功後直接回到 bridge 完成 OAuth 流程，不用回 Claude Code 再按一次 Authenticate。其他所有登入情境（直接登入、點圖網址等）行為完全不變。</p>
 <p>這一步在做什麼</p>
 <p>解除「未登入 PNP 時，登入後停在首頁」的已知限制：當使用者是從 SSO bridge 被導來登入的，登入成功後直接回到 bridge 完成 OAuth 流程，不用回 Claude Code 再按一次 Authenticate。其他所有登入情境（直接登入、點圖網址等）行為完全不變。</p>
 <ol>

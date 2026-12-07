@@ -265,6 +265,28 @@ namespace PCBRepairNavi.Tests
 - [ ] #4：一般登入後到首頁
 - [ ] #5：和修改前的行為相同
 - [ ] 如果 #3 還是停在首頁，請告訴我登入頁網址裡 ReturnUrl= 的值（遮掉 nonce）
+
+**卡在登入畫面**
+修改完程式，輸入帳號密碼後，確實不會導頁到PNP首頁了。但又出現了另外一個問題，變成一直卡在帳號密碼的輸入頁。
+{% asset_image login_processing.jpg login_processing %}
+
+下圖可以看到最後一個302轉址是執行到/connect/authorize
+{% asset_image 302.jpg 302 %}
+
+依照下面的302順序，可以知道<span style="color: red;">最後是轉回了claude code的虛擬伺服器</span>：
+POST /PNP/Account/Login（登入成功）
+  → 302 /PNP/sso/bridge?...          ← 這次新增的「直接回到 bridge」有作用
+  → 302 localhost:7280/.../bridge-callback?bridgeCode=...
+  → （Authorization Server 呼叫 PNP redeem）
+  → 302 localhost:7280/connect/authorize?...&__nonce=... (<span style="color: red;">執行CompleteAuthorizationAsync</span>)
+  → 302 localhost:5056/callback?code=...   ← Claude Code 收到 code，登入完成
+
+**為什麼畫面停在登入頁**
+最後一筆 302 應該是 Authorization Server 的 /connect/authorize，它的 Location 是：
+http://localhost:5056/callback?code=...&state=...&iss=...
+瀏覽器確實有依照這個 Location 送出請求（不然 Claude Code 不會拿到 code、也不會登入成功）。<span style="color:red;">但 Claude Code 的臨時伺服器收到 code 後的回應方式（或直接關閉連線），讓瀏覽器沒有顯示新的頁面，開發者工具裡也就只看到停在那筆 302。</span>
+
+接下來就要解決這個問題。
 #
 #
 #
@@ -327,7 +349,7 @@ using System.Text;
 2. HTML 屬性編碼：網址裡有 &，放進 href／content 時必須轉成 &amp;。SECURITY.md §9.1 就是這類「href 引號與 & 處理錯誤」被 AppScan 抓到的例子。HttpUtility.HtmlAttributeEncode 也會處理 "，防止網址跳出屬性。
 3. 不是新的開放轉址：location 由後端組成，return_url 已經通過白名單的逐字比對，code、nonce 都經過 Uri.EscapeDataString。和原本的 302 相比，只是換成「顯示頁面後再前往」。
 4. 快取設定沿用：Bridge 方法開頭已經設定 no-store，這個頁面（裡面含有 code）也不會被快取。
-5. <a> 連結是備援：少數瀏覽器或企業設定會停用 meta refresh，使用者可以手動點擊繼續。
+5. `<a>` 連結是備援：少數瀏覽器或企業設定會停用 meta refresh，使用者可以手動點擊繼續。
 6. 多 1 秒：讓使用者看得到提示。如果覺得太慢，可以把 1;url= 改成 0;url=。這樣畫面最後還是會停在提示頁，只是跳轉前一閃而過。
 7. OAuth Server、Claude Code 都不受影響：它們看到的請求和原本完全相同（GET bridge-callback?bridgeCode=...&nonce=...），只是由瀏覽器 1 秒後送出，而不是立即送出。bridgeCode 有 60 秒效期，1 秒不影響。
 8. 和交接文件的規格差異：設計文件第 4.1 節寫的是「302 導回」，這裡改成「200 頁面 + 自動前往」，行為等價。之後更新文件時會一併註明。
@@ -335,16 +357,15 @@ using System.Text;
 
 測試步驟
 用 tp-caevm-vt01 發行到 /PNP，Authorization Server 用 https-pnp 啟動。
-
 | # | 操作 | 驗證什麼 |
 |:---:|---|---|
 | 1 | 瀏覽器已登入 PNP，在 Claude Code 清除驗證後 Authenticate | 顯示「PNP Login Successful」約 1 秒後繼續；Claude Code 登入成功；畫面最後停在提示頁 |
 | 2 | 先登出 PNP，再做一次 #1 | 登入頁 → 提示頁 → Claude Code 登入成功；畫面停在提示頁，不再停在登入頁 |
 | 3 | 測試 #1 的提示頁上按右鍵 →「檢視網頁原始碼」 | href 和 content 裡的 `&` 都是 `&amp;` |
+{% asset_image url_encoded.jpg url_encoded%}
 
 
 請執行後確認
-
 - [ ] #1、#2：Claude Code 登入成功，ping 顯示你的 PNP 帳號，瀏覽器最後顯示「PNP Login Successful」
 - [ ] #3：原始碼裡的網址是 ...bridgeCode=...&amp;nonce=...
 - [ ] 一併回報前一步的回歸測試 #4（一般登入到首頁）和 #5（點圖網址的 ReturnUrl 行為不變）

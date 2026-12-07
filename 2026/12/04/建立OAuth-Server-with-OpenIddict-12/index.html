@@ -17,7 +17,7 @@
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/login_processing.jpg">
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/302.jpg">
 <meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
-<meta property="article:modified_time" content="2026-12-07T09:01:29.032Z">
+<meta property="article:modified_time" content="2026-12-07T09:03:31.791Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -266,14 +266,15 @@
 <li><input disabled="" type="checkbox"> #5：和修改前的行為相同</li>
 <li><input disabled="" type="checkbox"> 如果 #3 還是停在首頁，請告訴我登入頁網址裡 ReturnUrl&#x3D; 的值（遮掉 nonce）</li>
 </ul>
-<p><em>卡在登入畫面</em><br>修改完程式，輸入帳號密碼後，確實不會導頁到PNP首頁了。但又出現了另外一個問題，變成一直卡在帳號密碼的輸入頁。</p>
+<p><strong>卡在登入畫面</strong><br>修改完程式，輸入帳號密碼後，確實不會導頁到PNP首頁了。但又出現了另外一個問題，變成一直卡在帳號密碼的輸入頁。</p>
 <img src="/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/login_processing.jpg" class="" title="login_processing">
 
 <p>下圖可以看到最後一個302轉址是執行到&#x2F;connect&#x2F;authorize</p>
 <img src="/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/302.jpg" class="" width="302">
 
 <p>依照下面的302順序，可以知道<span style="color: red;">最後是轉回了claude code的虛擬伺服器</span>：<br>POST &#x2F;PNP&#x2F;Account&#x2F;Login（登入成功）<br>  → 302 &#x2F;PNP&#x2F;sso&#x2F;bridge?…          ← 這次新增的「直接回到 bridge」有作用<br>  → 302 localhost:7280&#x2F;…&#x2F;bridge-callback?bridgeCode&#x3D;…<br>  → （Authorization Server 呼叫 PNP redeem）<br>  → 302 localhost:7280&#x2F;connect&#x2F;authorize?…&amp;__nonce&#x3D;… (<span style="color: red;">執行CompleteAuthorizationAsync</span>)<br>  → 302 localhost:5056&#x2F;callback?code&#x3D;…   ← Claude Code 收到 code，登入完成</p>
-<p><em>為什麼畫面停在登入頁</em><br>最後一筆 302 應該是 Authorization Server 的 &#x2F;connect&#x2F;authorize，它的 Location 是：<br><a target="_blank" rel="noopener" href="http://localhost:5056/callback?code=...&state=...&iss=">http://localhost:5056/callback?code=...&amp;state=...&amp;iss=</a>…<br>瀏覽器確實有依照這個 Location 送出請求（不然 Claude Code 不會拿到 code、也不會登入成功）。<span style="color:red;">但 Claude Code 的臨時伺服器收到 code 後的回應方式（或直接關閉連線），讓瀏覽器沒有顯示新的頁面，開發者工具裡也就只看到停在那筆 302。</span></p>
+<p><strong>為什麼畫面停在登入頁</strong><br>最後一筆 302 應該是 Authorization Server 的 &#x2F;connect&#x2F;authorize，它的 Location 是：<br><a target="_blank" rel="noopener" href="http://localhost:5056/callback?code=...&state=...&iss=">http://localhost:5056/callback?code=...&amp;state=...&amp;iss=</a>…<br>瀏覽器確實有依照這個 Location 送出請求（不然 Claude Code 不會拿到 code、也不會登入成功）。<span style="color:red;">但 Claude Code 的臨時伺服器收到 code 後的回應方式（或直接關閉連線），讓瀏覽器沒有顯示新的頁面，開發者工具裡也就只看到停在那筆 302。</span></p>
+<p>接下來就要解決這個問題。</p>
 <h1 id="-6"><a href="#-6" class="headerlink" title=""></a></h1><h1 id="-7"><a href="#-7" class="headerlink" title=""></a></h1><h1 id="-8"><a href="#-8" class="headerlink" title=""></a></h1><hr>
 <h2 id="sso-bridge-發出-code-後顯示「PNP-Login-Successful」提示頁"><a href="#sso-bridge-發出-code-後顯示「PNP-Login-Successful」提示頁" class="headerlink" title="&#x2F;sso&#x2F;bridge 發出 code 後顯示「PNP Login Successful」提示頁"></a>&#x2F;sso&#x2F;bridge 發出 code 後顯示「PNP Login Successful」提示頁</h2><p>這一步在做什麼</p>
 <p>把 SsoBridgeController 最後的 return Redirect(…) 改成回傳一個簡單的 HTML 頁面：顯示提示文字，並用 <meta http-equiv="refresh"> 在 1 秒後自動前往原本要轉址的網址。OAuth Server 不需要任何修改，因為瀏覽器還是會帶著同樣的 bridgeCode、nonce 前往 bridge-callback。</p>

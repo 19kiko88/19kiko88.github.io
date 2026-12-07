@@ -114,11 +114,6 @@ static async Task SeedDataAsync(WebApplication app)
 [一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO](https://19kiko88.github.io/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/#more)
 {% asset_image return_url.jpg return_url%}
 
-
-這一步在做什麼
-
-解除「未登入 PNP 時，登入後停在首頁」的已知限制：當使用者是從 SSO bridge 被導來登入的，登入成功後直接回到 bridge 完成 OAuth 流程，不用回 Claude Code 再按一次 Authenticate。其他所有登入情境（直接登入、點圖網址等）行為完全不變。
-
 1. 新增 PCBRepairNavi/Helpers/SsoBridgeRedirectHelper.cs
 ``` csharp
 using System;

@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  
+  
+  <title>一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO | HaoAreYou~</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <meta name="description" content="最近在一個既有的 ASP.NET MVC 5（.NET Framework 4.7.2、Forms 驗證）網站上，實作 OAuth 授權流程需要的 SSO bridge 端點。測試「使用者尚未登入」的情境時，看到瀏覽器停在這樣的登入頁網址：">
+<meta property="og:type" content="article">
+<meta property="og:title" content="一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO">
+<meta property="og:url" content="http://example.com/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/index.html">
+<meta property="og:site_name" content="HaoAreYou~">
+<meta property="og:description" content="最近在一個既有的 ASP.NET MVC 5（.NET Framework 4.7.2、Forms 驗證）網站上，實作 OAuth 授權流程需要的 SSO bridge 端點。測試「使用者尚未登入」的情境時，看到瀏覽器停在這樣的登入頁網址：">
+<meta property="og:locale" content="en_US">
+<meta property="article:published_time" content="2026-12-07T07:32:18.000Z">
+<meta property="article:modified_time" content="2026-12-07T07:34:32.540Z">
+<meta property="article:author" content="John Doe">
+<meta property="article:tag" content="OAuth">
+<meta property="article:tag" content="OpenIddict">
+<meta name="twitter:card" content="summary">
+  
+    <link rel="alternate" href="/atom.xml" title="HaoAreYou~" type="application/atom+xml">
+  
+  
+    <link rel="shortcut icon" href="/favicon.png">
+  
+  
+  
+<link rel="stylesheet" href="/css/style.css">
+
+  
+    
+<link rel="stylesheet" href="/fancybox/jquery.fancybox.min.css">
+
+  
+  
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fork-awesome@1.2.0/css/fork-awesome.min.css">
+
+<meta name="generator" content="Hexo 7.3.0"></head>
+
+<body>
+  <div id="container">
+    <div id="wrap">
+      <header id="header">
+  <div id="banner"></div>
+  <div id="header-outer" class="outer">
+    <div id="header-title" class="inner">
+      <h1 id="logo-wrap">
+        <a href="/" id="logo">HaoAreYou~</a>
+      </h1>
+      
+        <h2 id="subtitle-wrap">
+          <a href="/" id="subtitle">菜鳥工程師，如文章內容有誤請來信指教修正，避免誤人子弟...</a>
+        </h2>
+      
+    </div>
+    <div id="header-inner" class="inner">
+      <nav id="main-nav">
+        <a id="main-nav-toggle" class="nav-icon"><span class="fa fa-bars"></span></a>
+        
+          <a class="main-nav-link" href="/">Home</a>
+        
+          <a class="main-nav-link" href="/archives">Archives</a>
+        
+      </nav>
+      <nav id="sub-nav">
+        
+        
+          <a class="nav-icon" href="/atom.xml" title="RSS Feed"><span class="fa fa-rss"></span></a>
+        
+        <a class="nav-icon nav-search-btn" title="Search"><span class="fa fa-search"></span></a>
+      </nav>
+      <div id="search-form-wrap">
+        <form action="//google.com/search" method="get" accept-charset="UTF-8" class="search-form"><input type="search" name="q" class="search-form-input" placeholder="Search"><button type="submit" class="search-form-submit">&#xF002;</button><input type="hidden" name="sitesearch" value="http://example.com"></form>
+      </div>
+    </div>
+  </div>
+</header>
+
+      <div class="outer">
+        <section id="main"><article id="post-一個登入網址，兩個-ReturnUrl：ASP-NET-Forms-驗證遇上-OAuth-SSO" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
+  <div class="article-meta">
+    <a href="/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/" class="article-date">
+  <time class="dt-published" datetime="2026-12-07T07:32:18.000Z" itemprop="datePublished">2026-12-07</time>
+</a>
+    
+  <div class="article-category">
+    <a class="article-category-link" href="/categories/%E5%BE%8C%E7%AB%AF%E9%96%8B%E7%99%BC/">後端開發</a>
+  </div>
+
+  </div>
+  <div class="article-inner">
+    
+    
+      <header class="article-header">
+        
+  
+    <h1 class="p-name article-title" itemprop="headline name">
+      一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO
+    </h1>
+  
+
+      </header>
+    
+    <div class="e-content article-entry" itemprop="articleBody">
+      
+        <p>最近在一個既有的 ASP.NET MVC 5（.NET Framework 4.7.2、Forms 驗證）網站上，實作 OAuth 授權流程需要的 SSO bridge 端點。<br>測試「使用者尚未登入」的情境時，看到瀏覽器停在這樣的登入頁網址：</p>
+<span id="more"></span>
+<h1 id=""><a href="#" class="headerlink" title=""></a></h1><h1 id="-1"><a href="#-1" class="headerlink" title=""></a></h1><h1 id="-2"><a href="#-2" class="headerlink" title=""></a></h1><hr>
+<p><a target="_blank" rel="noopener" href="https://tp-caevm-vt01.corpnet.asus/Pnp/Account/Login?ReturnUrl=/PNP/sso/bridge?return_url=https%253A%252F%252Flocalhost%253A7280%252Fconnect%252Fauthorize%252Fbridge-callback&nonce=aYvTUldBs5uQL7TDIwtELv8WF-rpzwOrQYEfiI649CE&return_url=https://localhost:7280/connect/authorize/bridge-callback&nonce=aYvTUldBs5uQL7TDIwtELv8WF-rpzwOrQYEfiI649CE">https://tp-caevm-vt01.corpnet.asus/Pnp/Account/Login?ReturnUrl=%2fPNP%2fsso%2fbridge%3freturn_url%3dhttps%253A%252F%252Flocalhost%253A7280%252Fconnect%252Fauthorize%252Fbridge-callback%26nonce%3daYvTUldBs5uQL7TDIwtELv8WF-rpzwOrQYEfiI649CE&amp;return_url=https%3A%2F%2Flocalhost%3A7280%2Fconnect%2Fauthorize%2Fbridge-callback&amp;nonce=aYvTUldBs5uQL7TDIwtELv8WF-rpzwOrQYEfiI649CE</a></p>
+<p>最近在一個既有的 ASP.NET MVC 5（.NET Framework 4.7.2、Forms 驗證）網站上，實作 OAuth 授權流程需要的 SSO bridge 端點。<br>測試「使用者尚未登入」的情境時，看到瀏覽器停在這樣的登入頁網址：</p>
+<pre><code>https://pnp.example/Pnp/Account/Login
+  ?ReturnUrl=%2fPNP%2fsso%2fbridge%3freturn_url%3dhttps%253A%252F%252Flocalhost%253A7280%252Fconnect%252Fauthorize%252Fbridge-callback%26nonce%3d&lt;nonce&gt;
+  &amp;return_url=https%3A%2F%2Flocalhost%3A7280%2Fconnect%2Fauthorize%2Fbridge-callback
+  &amp;nonce=&lt;nonce&gt;
+</code></pre>
+<p>同時有 <code>ReturnUrl</code> 和 <code>return_url</code>，還各出現兩次，一開始完全分不清楚。以下是整理後的理解。</p>
+<hr>
+<h2 id="背景：SSO-bridge-在做什麼"><a href="#背景：SSO-bridge-在做什麼" class="headerlink" title="背景：SSO bridge 在做什麼"></a>背景：SSO bridge 在做什麼</h2><p>OAuth 的 Authorization Server 本身沒有帳號資料，要靠既有網站確認「這個人是誰」：</p>
+<ol>
+<li>Authorization Server 把瀏覽器導到網站的 <code>/sso/bridge?return_url=&lt;Authorization Server 的回呼網址&gt;&amp;nonce=...</code></li>
+<li>網站讀取使用者的登入 cookie（<code>.ASPXAUTH</code>），確認已登入後，產生一次性的 bridgeCode</li>
+<li>網站把瀏覽器送回 <code>return_url?bridgeCode=...&amp;nonce=...</code></li>
+</ol>
+<p>如果使用者<strong>還沒登入網站</strong>，事情就多了一層。</p>
+<hr>
+<h2 id="Q1：為什麼網址裡同時有-ReturnUrl-和-return-url？"><a href="#Q1：為什麼網址裡同時有-ReturnUrl-和-return-url？" class="headerlink" title="Q1：為什麼網址裡同時有 ReturnUrl 和 return_url？"></a>Q1：為什麼網址裡同時有 <code>ReturnUrl</code> 和 <code>return_url</code>？</h2><p>它們是<strong>兩個不同系統各自定義的參數</strong>，只是名字很像：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>ReturnUrl</code>（大寫）</th>
+<th><code>return_url</code>（小寫、底線）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>誰定義的</td>
+<td>ASP.NET Forms 驗證（框架內建）</td>
+<td>自己的 SSO 設計，由 Authorization Server 送出</td>
+</tr>
+<tr>
+<td>誰讀它</td>
+<td>網站的登入 Action（<code>AccountController.Login</code>）</td>
+<td>SSO bridge（<code>SsoBridgeController</code>）</td>
+</tr>
+<tr>
+<td>意思</td>
+<td>「<strong>登入網站後</strong>，回到哪個<strong>網站內的頁面</strong>」</td>
+<td>「<strong>bridge 發完 code 後</strong>，把瀏覽器送到哪個 <strong>Authorization Server 網址</strong>」</td>
+</tr>
+<tr>
+<td>值</td>
+<td><code>/PNP/sso/bridge?...</code>（站內路徑）</td>
+<td><code>https://localhost:7280/connect/authorize/bridge-callback</code></td>
+</tr>
+<tr>
+<td>檢查方式</td>
+<td>只允許站內相對路徑</td>
+<td>白名單逐字比對</td>
+</tr>
+</tbody></table>
+<p>可以想成<strong>兩層信封</strong>：</p>
+<pre><code>ReturnUrl = /PNP/sso/bridge?return_url=https://localhost:7280/...&amp;nonce=...
+            └────────────── 外層：登入後回到 bridge ──────────────┘
+                            └──── 內層：bridge 之後去 Authorization Server ────┘
+</code></pre>
+<p>使用者已經登入時，只會看到 <code>return_url</code>；只有未登入時，才會被包進 <code>ReturnUrl</code>。</p>
+<hr>
+<h2 id="Q2：return-url-是自己寫的，那-ReturnUrl-是誰加的？"><a href="#Q2：return-url-是自己寫的，那-ReturnUrl-是誰加的？" class="headerlink" title="Q2：return_url 是自己寫的，那 ReturnUrl 是誰加的？"></a>Q2：<code>return_url</code> 是自己寫的，那 <code>ReturnUrl</code> 是誰加的？</h2><p>是 <strong>ASP.NET 內建的 <code>FormsAuthenticationModule</code></strong>，由 <code>Web.config</code> 的這兩段設定觸發：</p>
+<pre><code>&lt;authentication mode=&quot;Forms&quot;&gt;
+  &lt;forms loginUrl=&quot;~/Account/Login&quot; ... /&gt;
+&lt;/authentication&gt;
+
+&lt;authorization&gt;
+  &lt;deny users=&quot;?&quot; /&gt;   &lt;!-- 拒絕所有未登入的使用者 --&gt;
+&lt;/authorization&gt;
+</code></pre>
+<p>請求在進到 MVC 之前，會先經過這幾個 HTTP 模組：</p>
+<pre><code>GET /PNP/sso/bridge?return_url=...&amp;nonce=...（沒有 .ASPXAUTH）
+  ① FormsAuthenticationModule：沒有登入 cookie → 未登入
+  ② UrlAuthorizationModule：&lt;deny users=&quot;?&quot; /&gt; → 回應設成 401
+  ③ FormsAuthenticationModule：看到 401 → 改成 302 導向 loginUrl
+       並自動加上 ?ReturnUrl=&lt;原本的網址&gt;        ← ReturnUrl 是在這裡加的
+  ※ SsoBridgeController 完全沒有被執行
+</code></pre>
+<p><code>ReturnUrl</code> 這個名稱是 ASP.NET 固定的約定：「被擋下時記住原本要去哪，登入後再回去」。</p>
+<blockquote>
+<p>延伸：伺服器對伺服器的內部 API 如果要回 401，記得設定 <code>Response.SuppressFormsAuthenticationRedirect = true</code>，否則 ③ 會把你的 401 改成 302 導向登入頁。</p>
+</blockquote>
+<hr>
+<h2 id="Q3：為什麼-ReturnUrl-裡會出現-253A-這種東西？"><a href="#Q3：為什麼-ReturnUrl-裡會出現-253A-這種東西？" class="headerlink" title="Q3：為什麼 ReturnUrl 裡會出現 %253A 這種東西？"></a>Q3：為什麼 <code>ReturnUrl</code> 裡會出現 <code>%253A</code> 這種東西？</h2><p>因為<strong>編碼了兩層</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>層次</th>
+<th>內容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>原本的網址（<code>return_url</code> 的值已編碼一次）</td>
+<td><code>/PNP/sso/bridge?return_url=https%3A%2F%2Flocalhost%3A7280%2F...&amp;nonce=...</code></td>
+</tr>
+<tr>
+<td>放進 <code>ReturnUrl</code> 時再編碼一次（<code>%</code> → <code>%25</code>）</td>
+<td><code>%2fPNP%2fsso%2fbridge%3freturn_url%3dhttps%253A%252F%252F...</code></td>
+</tr>
+<tr>
+<td>讀取 <code>Request.QueryString[&quot;ReturnUrl&quot;]</code>（自動解一次）</td>
+<td>回到第一列，<code>return_url</code> 的值<strong>仍是編碼狀態</strong></td>
+</tr>
+</tbody></table>
+<p>這是正確的。也因為內層仍是編碼狀態，既有「<code>ReturnUrl</code> 不可含 <code>//</code>」的檢查，不會被 <code>https://</code> 誤擋（此時還是 <code>https%3A%2F%2F</code>）。</p>
+<hr>
+<h2 id="Q4：登入頁網址後面為什麼又多一份-return-url、nonce？"><a href="#Q4：登入頁網址後面為什麼又多一份-return-url、nonce？" class="headerlink" title="Q4：登入頁網址後面為什麼又多一份 return_url、nonce？"></a>Q4：登入頁網址後面為什麼又多一份 <code>return_url</code>、<code>nonce</code>？</h2><p>這也是 Forms 驗證的行為：導向登入頁時，除了把原本的網址放進 <code>ReturnUrl</code>，還會把<strong>原本的 query string 參數</strong>附加在登入頁網址後面。</p>
+<p>登入頁只讀 <code>ReturnUrl</code>，這些附加的參數<strong>沒有任何作用</strong>，可以忽略。真正有用的 <code>return_url</code>，是包在 <code>ReturnUrl</code> <strong>裡面</strong>的那一個。</p>
+<hr>
+<h2 id="Q5：登入成功後，怎麼回到-bridge？"><a href="#Q5：登入成功後，怎麼回到-bridge？" class="headerlink" title="Q5：登入成功後，怎麼回到 bridge？"></a>Q5：登入成功後，怎麼回到 bridge？</h2><p>既有的登入程式為了避免開放轉址，刻意<strong>不直接</strong> <code>Redirect(returnUrl)</code>，而是導到首頁：</p>
+<pre><code>// 使用 RedirectToAction 固定導向，完全切斷 QueryString 污染鏈
+return RedirectToAction(&quot;Index&quot;, &quot;Home&quot;, new &#123; returnUrl = returnUrl &#125;);
+</code></pre>
+<p>結果就是：未登入的使用者登入後停在首頁，SSO 流程中斷。</p>
+<p>解法是<strong>只對 <code>/sso/bridge</code> 開例外，而且不轉送原字串</strong>：</p>
+<ol>
+<li><code>returnUrl</code> 的路徑必須<strong>正好是</strong> <code>&lt;應用程式路徑&gt;/sso/bridge</code>（IIS 路徑不分大小寫，要用 <code>OrdinalIgnoreCase</code>；本例登入頁是 <code>/Pnp</code>，ReturnUrl 是 <code>/PNP</code>）</li>
+<li>query string 只能有 <code>return_url</code>、<code>nonce</code> 兩個參數，各出現一次，格式符合 Regex</li>
+<li>用白名單<strong>重新組成</strong>導向網址（路徑固定、參數重新編碼）</li>
+<li><code>return_url</code> 是否允許，bridge 端還會用白名單逐字比對一次</li>
+</ol>
+<p>其他所有登入情境維持原本的行為。</p>
+<hr>
+<h2 id="重點整理"><a href="#重點整理" class="headerlink" title="重點整理"></a>重點整理</h2><ul>
+<li><code>ReturnUrl</code>：<strong>ASP.NET 框架</strong>加的，負責「登入後回到站內哪一頁」。</li>
+<li><code>return_url</code>：<strong>自己的 SSO 協定</strong>定義的，負責「bridge 之後回到 Authorization Server 的哪個網址」。</li>
+<li>未登入時，<code>return_url</code> 會被<strong>包在</strong> <code>ReturnUrl</code> <strong>裡面</strong>，所以會看到雙重編碼。</li>
+<li>登入頁網址後面重複出現的參數，是 Forms 驗證附加的，沒有作用。</li>
+<li>要讓登入後回到 bridge，不要直接轉送 <code>ReturnUrl</code>；只對特定路徑開例外，並以白名單重組 query string。</li>
+</ul>
+<hr>
+
+      
+    </div>
+    <footer class="article-footer">
+      <a data-url="http://example.com/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/" data-id="cmxcyg9ye0000gwn1aydcbimk" data-title="一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      
+      
+      
+  <ul class="article-tag-list" itemprop="keywords"><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/OAuth/" rel="tag">OAuth</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/OpenIddict/" rel="tag">OpenIddict</a></li></ul>
+
+    </footer>
+  </div>
+  
+    
+<nav id="article-nav">
+  
+  
+    <a href="/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/" id="article-nav-older" class="article-nav-link-wrap">
+      <strong class="article-nav-caption">Older</strong>
+      <div class="article-nav-title">建立OAuth Server with OpenIddict(12)</div>
+    </a>
+  
+</nav>
+
+  
+</article>
+
+
+</section>
+        
+          <aside id="sidebar">
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Categories</h3>
+    <div class="widget">
+      <ul class="category-list"><li class="category-list-item"><a class="category-list-link" href="/categories/AI%E6%87%89%E7%94%A8/">AI應用</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/Docker/">Docker</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/Google-Cloud/">Google Cloud</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/Trouble-Shooting/">Trouble Shooting</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E5%89%8D%E7%AB%AF%E9%96%8B%E7%99%BC/">前端開發</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E5%BE%8C%E7%AB%AF%E9%96%8B%E7%99%BC/">後端開發</a></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%B3%87%E5%AE%89/">資安</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Tags</h3>
+    <div class="widget">
+      <ul class="tag-list" itemprop="keywords"><li class="tag-list-item"><a class="tag-list-link" href="/tags/AI/" rel="tag">AI</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/AI%E7%94%A2%E5%87%BA/" rel="tag">AI產出</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Angular/" rel="tag">Angular</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/CDN/" rel="tag">CDN</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Clasp/" rel="tag">Clasp</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Claude-Code/" rel="tag">Claude Code</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Claude-Skill/" rel="tag">Claude Skill</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Cloud-Run/" rel="tag">Cloud Run</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Docker/" rel="tag">Docker</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Docker-Compose/" rel="tag">Docker Compose</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Docker-Volume/" rel="tag">Docker Volume</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/DockerFile/" rel="tag">DockerFile</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Google-App-Script/" rel="tag">Google App Script</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Google-Auth-Platform/" rel="tag">Google Auth Platform</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/IAP/" rel="tag">IAP</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/JWKS/" rel="tag">JWKS</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/JWT/" rel="tag">JWT</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/MCP/" rel="tag">MCP</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/OAuth/" rel="tag">OAuth</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/OOP/" rel="tag">OOP</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/OpenIddict/" rel="tag">OpenIddict</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Side-Project/" rel="tag">Side Project</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Ubuntu/" rel="tag">Ubuntu</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/WSL2/" rel="tag">WSL2</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/Webpack/" rel="tag">Webpack</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/docker/" rel="tag">docker</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/n8n/" rel="tag">n8n</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/%E7%89%A9%E4%BB%B6%E5%B0%8E%E5%90%91/" rel="tag">物件導向</a></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/%E8%B3%87%E5%AE%89/" rel="tag">資安</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Tag Cloud</h3>
+    <div class="widget tagcloud">
+      <a href="/tags/AI/" style="font-size: 18.33px;">AI</a> <a href="/tags/AI%E7%94%A2%E5%87%BA/" style="font-size: 15px;">AI產出</a> <a href="/tags/Angular/" style="font-size: 16.67px;">Angular</a> <a href="/tags/CDN/" style="font-size: 10px;">CDN</a> <a href="/tags/Clasp/" style="font-size: 10px;">Clasp</a> <a href="/tags/Claude-Code/" style="font-size: 10px;">Claude Code</a> <a href="/tags/Claude-Skill/" style="font-size: 10px;">Claude Skill</a> <a href="/tags/Cloud-Run/" style="font-size: 10px;">Cloud Run</a> <a href="/tags/Docker/" style="font-size: 11.67px;">Docker</a> <a href="/tags/Docker-Compose/" style="font-size: 10px;">Docker Compose</a> <a href="/tags/Docker-Volume/" style="font-size: 10px;">Docker Volume</a> <a href="/tags/DockerFile/" style="font-size: 10px;">DockerFile</a> <a href="/tags/Google-App-Script/" style="font-size: 11.67px;">Google App Script</a> <a href="/tags/Google-Auth-Platform/" style="font-size: 10px;">Google Auth Platform</a> <a href="/tags/IAP/" style="font-size: 10px;">IAP</a> <a href="/tags/JWKS/" style="font-size: 10px;">JWKS</a> <a href="/tags/JWT/" style="font-size: 10px;">JWT</a> <a href="/tags/MCP/" style="font-size: 10px;">MCP</a> <a href="/tags/OAuth/" style="font-size: 20px;">OAuth</a> <a href="/tags/OOP/" style="font-size: 10px;">OOP</a> <a href="/tags/OpenIddict/" style="font-size: 20px;">OpenIddict</a> <a href="/tags/Side-Project/" style="font-size: 10px;">Side Project</a> <a href="/tags/Ubuntu/" style="font-size: 13.33px;">Ubuntu</a> <a href="/tags/WSL2/" style="font-size: 13.33px;">WSL2</a> <a href="/tags/Webpack/" style="font-size: 10px;">Webpack</a> <a href="/tags/docker/" style="font-size: 13.33px;">docker</a> <a href="/tags/n8n/" style="font-size: 13.33px;">n8n</a> <a href="/tags/%E7%89%A9%E4%BB%B6%E5%B0%8E%E5%90%91/" style="font-size: 10px;">物件導向</a> <a href="/tags/%E8%B3%87%E5%AE%89/" style="font-size: 11.67px;">資安</a>
+    </div>
+  </div>
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Archives</h3>
+    <div class="widget">
+      <ul class="archive-list"><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/12/">December 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/11/">November 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/10/">October 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/09/">September 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/08/">August 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/07/">July 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/06/">June 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/04/">April 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/03/">March 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2026/01/">January 2026</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2025/12/">December 2025</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2025/10/">October 2025</a></li><li class="archive-list-item"><a class="archive-list-link" href="/archives/2025/09/">September 2025</a></li></ul>
+    </div>
+  </div>
+
+
+  
+    
+  <div class="widget-wrap">
+    <h3 class="widget-title">Recent Posts</h3>
+    <div class="widget">
+      <ul>
+        
+          <li>
+            <a href="/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/">一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO</a>
+          </li>
+        
+          <li>
+            <a href="/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/">建立OAuth Server with OpenIddict(12)</a>
+          </li>
+        
+          <li>
+            <a href="/2026/11/27/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-11/">建立OAuth Server with OpenIddict(11)</a>
+          </li>
+        
+          <li>
+            <a href="/2026/11/24/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-10/">建立OAuth Server with OpenIddict(10)</a>
+          </li>
+        
+          <li>
+            <a href="/2026/11/20/Future-AuthorizationCenter/">Future-AuthorizationCenter</a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+
+  
+</aside>
+        
+      </div>
+      <footer id="footer">
+  
+  <div class="outer">
+    <div id="footer-info" class="inner">
+      
+      &copy; 2026 John Doe<br>
+      Powered by <a href="https://hexo.io/" target="_blank">Hexo</a>
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <nav id="mobile-nav">
+  
+    <a href="/" class="mobile-nav-link">Home</a>
+  
+    <a href="/archives" class="mobile-nav-link">Archives</a>
+  
+</nav>
+    
+
+
+<script src="/js/jquery-3.6.4.min.js"></script>
+
+
+
+  
+<script src="/fancybox/jquery.fancybox.min.js"></script>
+
+
+
+
+<script src="/js/script.js"></script>
+
+
+
+
+
+  </div>
+</body>
+</html>

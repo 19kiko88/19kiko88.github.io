@@ -75,6 +75,55 @@
       <div class="outer">
         <section id="main">
   
+    <article id="post-一個登入網址，兩個-ReturnUrl：ASP-NET-Forms-驗證遇上-OAuth-SSO" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
+  <div class="article-meta">
+    <a href="/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/" class="article-date">
+  <time class="dt-published" datetime="2026-12-07T07:32:18.000Z" itemprop="datePublished">2026-12-07</time>
+</a>
+    
+  <div class="article-category">
+    <a class="article-category-link" href="/categories/%E5%BE%8C%E7%AB%AF%E9%96%8B%E7%99%BC/">後端開發</a>
+  </div>
+
+  </div>
+  <div class="article-inner">
+    
+    
+      <header class="article-header">
+        
+  
+    <h1 itemprop="name">
+      <a class="p-name article-title" href="/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/">一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO</a>
+    </h1>
+  
+
+      </header>
+    
+    <div class="e-content article-entry" itemprop="articleBody">
+      
+        <p>最近在一個既有的 ASP.NET MVC 5（.NET Framework 4.7.2、Forms 驗證）網站上，實作 OAuth 授權流程需要的 SSO bridge 端點。<br>測試「使用者尚未登入」的情境時，看到瀏覽器停在這樣的登入頁網址：</p>
+        
+          <p class="article-more-link">
+            <a href="/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/#more">Read More</a>
+          </p>
+        
+      
+    </div>
+    <footer class="article-footer">
+      <a data-url="http://example.com/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/" data-id="cmxcyg9ye0000gwn1aydcbimk" data-title="一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO" class="article-share-link"><span class="fa fa-share">Share</span></a>
+      
+      
+      
+  <ul class="article-tag-list" itemprop="keywords"><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/OAuth/" rel="tag">OAuth</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/OpenIddict/" rel="tag">OpenIddict</a></li></ul>
+
+    </footer>
+  </div>
+  
+</article>
+
+
+
+  
     <article id="post-建立OAuth-Server-with-OpenIddict-12" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
   <div class="article-meta">
     <a href="/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/" class="article-date">
@@ -734,57 +783,6 @@
 
 
   
-    <article id="post-JWT、JWKS-與-kid-的關係" class="h-entry article article-type-post" itemprop="blogPost" itemscope itemtype="https://schema.org/BlogPosting">
-  <div class="article-meta">
-    <a href="/2026/11/16/JWT%E3%80%81JWKS-%E8%88%87-kid-%E7%9A%84%E9%97%9C%E4%BF%82/" class="article-date">
-  <time class="dt-published" datetime="2026-11-16T07:25:35.000Z" itemprop="datePublished">2026-11-16</time>
-</a>
-    
-  <div class="article-category">
-    <a class="article-category-link" href="/categories/%E5%BE%8C%E7%AB%AF%E9%96%8B%E7%99%BC/">後端開發</a>
-  </div>
-
-  </div>
-  <div class="article-inner">
-    
-    
-      <header class="article-header">
-        
-  
-    <h1 itemprop="name">
-      <a class="p-name article-title" href="/2026/11/16/JWT%E3%80%81JWKS-%E8%88%87-kid-%E7%9A%84%E9%97%9C%E4%BF%82/">JWT、JWKS 與 kid 的關係</a>
-    </h1>
-  
-
-      </header>
-    
-    <div class="e-content article-entry" itemprop="articleBody">
-      
-        <blockquote>
-<p>本文件說明 Authorization Server 簽發的 access_token 如何被驗證，以及簽章憑證輪替時 <code>kid</code> 的作用。相關規格見 <code>OAuth2.1-MCP-AuthServer-Design.md</code> 第9.1、9.3節。</p>
-</blockquote>
-        
-          <p class="article-more-link">
-            <a href="/2026/11/16/JWT%E3%80%81JWKS-%E8%88%87-kid-%E7%9A%84%E9%97%9C%E4%BF%82/#more">Read More</a>
-          </p>
-        
-      
-    </div>
-    <footer class="article-footer">
-      <a data-url="http://example.com/2026/11/16/JWT%E3%80%81JWKS-%E8%88%87-kid-%E7%9A%84%E9%97%9C%E4%BF%82/" data-id="cmwiy4mow0000z4n13j85enxu" data-title="JWT、JWKS 與 kid 的關係" class="article-share-link"><span class="fa fa-share">Share</span></a>
-      
-      
-      
-  <ul class="article-tag-list" itemprop="keywords"><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/JWKS/" rel="tag">JWKS</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/JWT/" rel="tag">JWT</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/OAuth/" rel="tag">OAuth</a></li><li class="article-tag-list-item"><a class="article-tag-list-link" href="/tags/OpenIddict/" rel="tag">OpenIddict</a></li></ul>
-
-    </footer>
-  </div>
-  
-</article>
-
-
-
-  
 
 
   <nav id="page-nav">
@@ -842,6 +840,10 @@
       <ul>
         
           <li>
+            <a href="/2026/12/07/%E4%B8%80%E5%80%8B%E7%99%BB%E5%85%A5%E7%B6%B2%E5%9D%80%EF%BC%8C%E5%85%A9%E5%80%8B-ReturnUrl%EF%BC%9AASP-NET-Forms-%E9%A9%97%E8%AD%89%E9%81%87%E4%B8%8A-OAuth-SSO/">一個登入網址，兩個 ReturnUrl：ASP.NET Forms 驗證遇上 OAuth SSO</a>
+          </li>
+        
+          <li>
             <a href="/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/">建立OAuth Server with OpenIddict(12)</a>
           </li>
         
@@ -855,10 +857,6 @@
         
           <li>
             <a href="/2026/11/20/Future-AuthorizationCenter/">Future-AuthorizationCenter</a>
-          </li>
-        
-          <li>
-            <a href="/2026/11/20/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-9/">建立OAuth Server with OpenIddict(9)</a>
           </li>
         
       </ul>

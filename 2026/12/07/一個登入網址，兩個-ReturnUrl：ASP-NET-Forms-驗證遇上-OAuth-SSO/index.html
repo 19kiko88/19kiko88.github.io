@@ -14,7 +14,7 @@
 <meta property="og:description" content="最近在一個既有的 ASP.NET MVC 5（.NET Framework 4.7.2、Forms 驗證）網站上，實作 OAuth 授權流程需要的 SSO bridge 端點。測試「使用者尚未登入」的情境時，看到瀏覽器停在這樣的登入頁網址：">
 <meta property="og:locale" content="en_US">
 <meta property="article:published_time" content="2026-12-07T07:32:18.000Z">
-<meta property="article:modified_time" content="2026-12-07T07:34:32.540Z">
+<meta property="article:modified_time" content="2026-12-07T07:39:18.792Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -108,7 +108,6 @@
         <p>最近在一個既有的 ASP.NET MVC 5（.NET Framework 4.7.2、Forms 驗證）網站上，實作 OAuth 授權流程需要的 SSO bridge 端點。<br>測試「使用者尚未登入」的情境時，看到瀏覽器停在這樣的登入頁網址：</p>
 <span id="more"></span>
 <h1 id=""><a href="#" class="headerlink" title=""></a></h1><h1 id="-1"><a href="#-1" class="headerlink" title=""></a></h1><h1 id="-2"><a href="#-2" class="headerlink" title=""></a></h1><hr>
-<p><a target="_blank" rel="noopener" href="https://tp-caevm-vt01.corpnet.asus/Pnp/Account/Login?ReturnUrl=/PNP/sso/bridge?return_url=https%253A%252F%252Flocalhost%253A7280%252Fconnect%252Fauthorize%252Fbridge-callback&nonce=aYvTUldBs5uQL7TDIwtELv8WF-rpzwOrQYEfiI649CE&return_url=https://localhost:7280/connect/authorize/bridge-callback&nonce=aYvTUldBs5uQL7TDIwtELv8WF-rpzwOrQYEfiI649CE">https://tp-caevm-vt01.corpnet.asus/Pnp/Account/Login?ReturnUrl=%2fPNP%2fsso%2fbridge%3freturn_url%3dhttps%253A%252F%252Flocalhost%253A7280%252Fconnect%252Fauthorize%252Fbridge-callback%26nonce%3daYvTUldBs5uQL7TDIwtELv8WF-rpzwOrQYEfiI649CE&amp;return_url=https%3A%2F%2Flocalhost%3A7280%2Fconnect%2Fauthorize%2Fbridge-callback&amp;nonce=aYvTUldBs5uQL7TDIwtELv8WF-rpzwOrQYEfiI649CE</a></p>
 <p>最近在一個既有的 ASP.NET MVC 5（.NET Framework 4.7.2、Forms 驗證）網站上，實作 OAuth 授權流程需要的 SSO bridge 端點。<br>測試「使用者尚未登入」的情境時，看到瀏覽器停在這樣的登入頁網址：</p>
 <pre><code>https://pnp.example/Pnp/Account/Login
   ?ReturnUrl=%2fPNP%2fsso%2fbridge%3freturn_url%3dhttps%253A%252F%252Flocalhost%253A7280%252Fconnect%252Fauthorize%252Fbridge-callback%26nonce%3d&lt;nonce&gt;

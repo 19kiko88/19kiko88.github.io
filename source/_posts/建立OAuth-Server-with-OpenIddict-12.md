@@ -362,10 +362,10 @@ using System.Text;
 | 1 | 瀏覽器已登入 PNP，在 Claude Code 清除驗證後 Authenticate | 顯示「PNP Login Successful」約 1 秒後繼續；Claude Code 登入成功；畫面最後停在提示頁 |
 | 2 | 先登出 PNP，再做一次 #1 | 登入頁 → 提示頁 → Claude Code 登入成功；畫面停在提示頁，不再停在登入頁 |
 | 3 | 測試 #1 的提示頁上按右鍵 →「檢視網頁原始碼」 | href 和 content 裡的 `&` 都是 `&amp;` |
-{% asset_image url_encoded.jpg url_encoded%}
 
 
 請執行後確認
 - [ ] #1、#2：Claude Code 登入成功，ping 顯示你的 PNP 帳號，瀏覽器最後顯示「PNP Login Successful」
 - [ ] #3：原始碼裡的網址是 ...bridgeCode=...&amp;nonce=...
+{% asset_image url_encoded.jpg url_encoded%}
 - [ ] 一併回報前一步的回歸測試 #4（一般登入到首頁）和 #5（點圖網址的 ReturnUrl 行為不變）

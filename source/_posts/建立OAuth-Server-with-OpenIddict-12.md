@@ -12,6 +12,7 @@ tags:
 - OAuth repo：開發環境的註冊檔改成可設定
 - PNP 登入成功後直接回到 /sso/bridge
 - /sso/bridge 發出 code 後顯示「PNP Login Successful」提示頁
+- PostgreSQL 版 bridgeCode 存放實作
 <!-- more -->
 #
 #
@@ -369,3 +370,228 @@ using System.Text;
 - [ ] #3：原始碼裡的網址是 ...bridgeCode=...&amp;nonce=...
 {% asset_image url_encoded.jpg url_encoded%}
 - [ ] 一併回報前一步的回歸測試 #4（一般登入到首頁）和 #5（點圖網址的 ReturnUrl 行為不變）
+#
+#
+#
+---
+## PostgreSQL 版 bridgeCode 存放實作
+
+這一步在做什麼
+
+新增 PostgresBridgeCodeStore，讓正式環境（多台主機）可以共用 bridgeCode，並用同一組 7 個契約測試，在你本機的 PostgreSQL 18 上驗證它和記憶體版行為完全一致。同時準備好建表腳本，之後交給 DBA。
+
+我查了 PNP 現有的 PostgreSQL 存取方式：Repository/PGSQLDataContext.cs:11 有 public static string ConnStr（已解密的 PGSQLConnection），專案也已經有 Npgsql 4.1.14 和 Dapper 2.1.35，不需要新增套件。
+
+1. 新增建表腳本 Database/PostgreSQL/001_create_sso_bridge_code.sql（repo 根目錄）
+``` sql
+-- SSO bridgeCode 儲存（PCBRepairNavi PostgresBridgeCodeStore）
+-- OAuth repo docs/Handoff-ResourceServer.md 第8.5節
+-- 時間欄位一律存 UTC（timestamp without time zone），由程式以 DateTimeKind.Utc 讀寫
+-- 兌換時以 DELETE ... RETURNING 原子性地取出並刪除（單次使用）；未兌換的過期資料由 DeleteExpired 清除
+
+CREATE TABLE IF NOT EXISTS sso_bridge_code (
+    code_hash             char(64)      NOT NULL PRIMARY KEY,   -- SHA256(bridgeCode) 小寫16進位，不存 code 原文
+    nonce                 varchar(256)  NOT NULL,
+    expires_at_utc        timestamp     NOT NULL,                -- 發出後 60 秒
+    user_name             varchar(128)  NOT NULL,
+    site_code             varchar(64)   NOT NULL,
+    token_id              integer       NOT NULL,
+    ticket_expiration_utc timestamp     NOT NULL,
+    created_at_utc        timestamp     NOT NULL DEFAULT (now() AT TIME ZONE 'utc')
+);
+
+CREATE INDEX IF NOT EXISTS ix_sso_bridge_code_expires_at ON sso_bridge_code (expires_at_utc);
+```
+
+2. 本機建立測試資料庫並執行腳本
+
+用 DBeaver 或 psql 連到本機 PostgreSQL（localhost:5432），另外建一個資料庫，不要放在 Authorization Server 的 OAuth 資料庫裡：
+``` sql
+CREATE DATABASE pnp_test;
+```
+切換到 pnp_test，執行第 1 步的腳本。
+
+3. 新增 PCBRepairNavi/Services/Implements/PostgresBridgeCodeStore.cs
+``` csharp
+using Dapper;
+using Npgsql;
+using PCBRepairNavi.Models.Sso;
+using System;
+
+namespace PCBRepairNavi.Services.Sso
+{
+    /// <summary>
+    /// PostgreSQL 實作（正式環境，多台主機共用）。資料表見 Database/PostgreSQL/001_create_sso_bridge_code.sql。
+    /// 時間以 UTC 存放於 timestamp（不含時區）欄位，讀出時標記為 DateTimeKind.Utc
+    /// </summary>
+    public class PostgresBridgeCodeStore : IBridgeCodeStore
+    {
+        private readonly string _connectionString;
+
+        public PostgresBridgeCodeStore(string connectionString)
+        {
+            if (string.IsNullOrEmpty(connectionString))
+            {
+                throw new ArgumentException("PostgreSQL connection string is required.", nameof(connectionString));
+            }
+            _connectionString = connectionString;
+        }
+
+        public bool Create(BridgeCodeEntry entry)
+        {
+            if (entry == null || string.IsNullOrEmpty(entry.CodeHash))
+            {
+                return false;
+            }
+
+            // ON CONFLICT DO NOTHING：同一個 code_hash 已存在時不覆蓋，影響筆數為 0 → 回傳 false
+            const string sql = @"
+INSERT INTO sso_bridge_code (code_hash, nonce, expires_at_utc, user_name, site_code, token_id, ticket_expiration_utc)
+VALUES (@CodeHash, @Nonce, @ExpiresAtUtc, @UserName, @SiteCode, @TokenId, @TicketExpirationUtc)
+ON CONFLICT (code_hash) DO NOTHING";
+
+            using (var cn = new NpgsqlConnection(_connectionString))
+            {
+                return cn.Execute(sql, entry) == 1;
+            }
+        }
+
+        public BridgeCodeEntry TryRedeem(string codeHash, DateTime nowUtc)
+        {
+            if (string.IsNullOrEmpty(codeHash))
+            {
+                return null;
+            }
+
+            // 單一條 SQL 原子性地「取出並刪除」：同一個 code 並行兌換時，只有一個請求能拿到資料列。
+            // 不在 WHERE 判斷過期：過期的 code 也一併刪除（作廢），與記憶體實作及 MockPnp 行為一致
+            const string sql = @"
+DELETE FROM sso_bridge_code
+WHERE code_hash = @CodeHash
+RETURNING code_hash AS CodeHash, nonce AS Nonce, expires_at_utc AS ExpiresAtUtc,
+          user_name AS UserName, site_code AS SiteCode, token_id AS TokenId,
+          ticket_expiration_utc AS TicketExpirationUtc";
+
+            BridgeCodeEntry entry;
+            using (var cn = new NpgsqlConnection(_connectionString))
+            {
+                entry = cn.QuerySingleOrDefault<BridgeCodeEntry>(sql, new { CodeHash = codeHash });
+            }
+
+            if (entry == null)
+            {
+                return null;
+            }
+
+            entry.ExpiresAtUtc = DateTime.SpecifyKind(entry.ExpiresAtUtc, DateTimeKind.Utc);
+            entry.TicketExpirationUtc = DateTime.SpecifyKind(entry.TicketExpirationUtc, DateTimeKind.Utc);
+
+            return entry.ExpiresAtUtc > nowUtc ? entry : null;
+        }
+
+        public int DeleteExpired(DateTime nowUtc)
+        {
+            const string sql = "DELETE FROM sso_bridge_code WHERE expires_at_utc <= @NowUtc";
+            using (var cn = new NpgsqlConnection(_connectionString))
+            {
+                return cn.Execute(sql, new { NowUtc = nowUtc });
+            }
+        }
+    }
+}
+```
+namespace 和你的 InMemoryBridgeCodeStore 一致（PCBRepairNavi.Services.Sso），檔案也放在同一個資料夾。
+
+4. 修改 PCBRepairNavi/App_Start/UnityConfig.cs
+把之前加的這段：
+``` csharp
+            if (string.Equals(bridgeCodeStoreProvider, "InMemory", System.StringComparison.OrdinalIgnoreCase))
+            {
+                container.RegisterType<IBridgeCodeStore, InMemoryBridgeCodeStore>(new ContainerControlledLifetimeManager());
+            }
+```
+改成：
+``` csharp
+            if (string.Equals(bridgeCodeStoreProvider, "InMemory", System.StringComparison.OrdinalIgnoreCase))
+            {
+                container.RegisterType<IBridgeCodeStore, InMemoryBridgeCodeStore>(new ContainerControlledLifetimeManager());
+            }
+            else if (string.Equals(bridgeCodeStoreProvider, "PostgreSql", System.StringComparison.OrdinalIgnoreCase))
+            {
+                // 使用既有的 PGSQLConnection（PGSQLDataContext 已解密）；資料表須先由 DBA 建立，不存在時 SSO 端點回 503
+                container.RegisterInstance<IBridgeCodeStore>(new PostgresBridgeCodeStore(Repository.PGSQLDataContext.ConnStr));
+            }
+```
+
+5. 新增 PCBRepairNavi.Tests/PostgresBridgeCodeStoreTests.cs
+``` csharp
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using PCBRepairNavi.Services;
+using PCBRepairNavi.Services.Sso;
+using System;
+
+namespace PCBRepairNavi.Tests
+{
+    /// <summary>
+    /// 以 PostgreSQL 實作執行同一組契約測試（正式環境使用）。
+    /// 需要本機 PostgreSQL 已建立 sso_bridge_code 資料表（Database/PostgreSQL/001_create_sso_bridge_code.sql），
+    /// 並以環境變數 PNP_TEST_PG_CONNECTION 提供連線字串；未設定時標記為 Inconclusive（不算失敗），
+    /// 讓沒有本機 PostgreSQL 的環境也能執行其他測試
+    /// </summary>
+    [TestClass]
+    public class PostgresBridgeCodeStoreTests : BridgeCodeStoreContractTests
+    {
+        protected override IBridgeCodeStore CreateStore()
+        {
+            string connectionString = Environment.GetEnvironmentVariable("PNP_TEST_PG_CONNECTION");
+            if (string.IsNullOrEmpty(connectionString))
+            {
+                Assert.Inconclusive("未設定環境變數 PNP_TEST_PG_CONNECTION，略過 PostgreSQL 契約測試。");
+            }
+
+            var store = new PostgresBridgeCodeStore(connectionString);
+            // 每個測試前清空資料表，避免前一次測試留下的資料影響結果（測試專用資料庫）
+            store.DeleteExpired(new DateTime(9999, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            return store;
+        }
+    }
+}
+```
+
+6. 設定測試用的連線字串並執行
+連線字串放在使用者層級的環境變數，不寫進任何檔案。設定後要重新啟動 Visual Studio，測試總管才讀得到：
+``` bash
+[Environment]::SetEnvironmentVariable('PNP_TEST_PG_CONNECTION', 'Host=localhost;Port=5432;Database=pnp_test;Username=<帳號>;Password=<密碼>', 'User')
+```
+
+幾個重點說明
+1. 用 DELETE ... RETURNING，而不是交接文件提案的 UPDATE ... SET used = true：效果相同，都是「單一條 SQL 取出並作廢」，PostgreSQL 會鎖住那一列，並行的請求中只有一個能拿到。用 DELETE 的好處是：
+   - 和記憶體版的 TryRemove 行為一模一樣（取出即消失）
+   - 不需要 used 欄位，已兌換的資料不會留在表裡
+   - DeleteExpired 只需要清除「沒人兌換、自然過期」的資料
+2. 過期判斷放在 C#，不放在 WHERE：交接文件的提案是 WHERE ... AND expires_at_utc > @now，但這樣過期的 code 不會被作廢，而契約測試 TryRedeem_Expired_ReturnsNullAndConsumes 要求「過期那次也要作廢」。所以先無條件取出並刪除，再在 C# 判斷是否過期。
+3. ON CONFLICT DO NOTHING：重複的 code_hash 不會覆蓋原本的資料，對應契約測試 Create_DuplicateHash_ReturnsFalse。如果沒有主鍵或寫成「先刪後插」，這個測試就會抓到。
+4. 時間用 timestamp（不含時區）存 UTC：Npgsql 4.x 處理 timestamptz 時，會把讀出的值轉成伺服器的本地時間，很容易出錯。存成不含時區的 timestamp、約定一律是 UTC，讀出時用 SpecifyKind 標記為 UTC，最單純。
+5. Dapper 欄位對應：資料表用 snake_case，RETURNING ... AS CodeHash 這樣用別名對應到 C# 屬性。不要修改 Dapper 的全域設定（MatchNamesWithUnderscores），因為 PNP 其他地方也在用 Dapper。
+6. 連線字串沿用 PGSQLDataContext.ConnStr：PNP 既有的 PostgreSQL 連線，已經處理好 AES 解密。不用另外設定，也不用在新的地方寫死解密金鑰。
+7. 資料表不存在時：Web.config 的預設值是 PostgreSql，所以從這一步起，除了測試機以外的環境都會用 PostgreSQL 實作。在 DBA 建表之前，SSO 端點會因為 SQL 錯誤回 503（SsoBridgeController、InternalSsoApiController 都有 try/catch），PNP 其他功能完全不受影響。
+8. 測試前清空資料表：DeleteExpired(9999 年) 會刪除所有資料，讓每個測試都從空表開始。所以 pnp_test 只能當測試專用，不要指到有真實資料的資料庫。
+9. 沒設定環境變數時是 Inconclusive，不是失敗：其他人的電腦、或之後的建置機沒有 PostgreSQL，也能正常跑其他測試。
+
+測試步驟
+
+| # | 操作 | 驗證什麼 |
+|:---:|---|---|
+| 1 | 建置，在測試總管執行 PostgresBridgeCodeStoreTests | PostgreSQL 實作通過同一組 7 個契約測試，特別是並行兌換只有 1 個成功 |
+| 2 | 執行全部測試 | PCBRepairNavi.Tests 共 26 個（記憶體 7、PostgreSQL 7、HMAC 6、BridgeCodeHelper 2、SsoBridgeRedirectHelper 4），全部通過 |
+| 3 | 刻意改壞：把 TryRedeem 的 `DELETE FROM sso_bridge_code` 改成 `SELECT code_hash AS CodeHash, ... FROM sso_bridge_code`（只讀不刪，並把 RETURNING 那幾行移到 SELECT 後面），重跑後再改回 | PostgreSQL 版本的契約測試也能抓到「單次使用被破壞」 |
+| 4 | 發行到測試機 /PNP，用 Claude Code 跑一次登入 | 測試機仍然用記憶體版（transform 設定 InMemory），這次的修改沒有影響 |
+第 3 步如果覺得改 SQL 太麻煩，可以跳過，記憶體版本已經證明這組測試能抓到這類錯誤。
+
+請執行後確認
+- [ ] #1：PostgresBridgeCodeStoreTests 7 個通過（不是 Inconclusive；如果是 Inconclusive，代表 VS 沒讀到環境變數，請重新啟動 VS）
+- [ ] #2：26 個全部通過
+- [ ] #3（如果有做）：TryRedeem_SecondTime_ReturnsNull、TryRedeem_Expired_ReturnsNullAndConsumes、TryRedeem_Concurrent_OnlyOneSucceeds 失敗；改回後通過
+- [ ] #4：測試機的登入流程正常
+- [ ] 如果出現 FileNotFoundException 或組件版本相關的錯誤（測試專案載入 Npgsql 的相依套件時可能發生），請貼上錯誤訊息
+- [ ] 回報時，請不要貼出 PostgreSQL 的密碼

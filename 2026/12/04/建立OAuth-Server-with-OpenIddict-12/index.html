@@ -18,7 +18,7 @@
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/302.jpg">
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/url_encoded.jpg">
 <meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
-<meta property="article:modified_time" content="2026-12-08T06:02:34.609Z">
+<meta property="article:modified_time" content="2026-12-09T08:41:01.065Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -440,6 +440,116 @@
 <li><input disabled="" type="checkbox"> #4：測試機的登入流程正常</li>
 <li><input disabled="" type="checkbox"> 如果出現 FileNotFoundException 或組件版本相關的錯誤（測試專案載入 Npgsql 的相依套件時可能發生），請貼上錯誤訊息</li>
 <li><input disabled="" type="checkbox"> 回報時，請不要貼出 PostgreSQL 的密碼</li>
+</ul>
+<h1 id="-12"><a href="#-12" class="headerlink" title=""></a></h1><h1 id="-13"><a href="#-13" class="headerlink" title=""></a></h1><h1 id="-14"><a href="#-14" class="headerlink" title=""></a></h1><hr>
+<h2 id="bridgeCode-定期清除（比照-OAuth-的-PendingAuthorizeRequestCleanupService）"><a href="#bridgeCode-定期清除（比照-OAuth-的-PendingAuthorizeRequestCleanupService）" class="headerlink" title="bridgeCode 定期清除（比照 OAuth 的 PendingAuthorizeRequestCleanupService）"></a>bridgeCode 定期清除（比照 OAuth 的 PendingAuthorizeRequestCleanupService）</h2><p>這一步在做什麼</p>
+<p>網站啟動時，開一個 IIS 認得的背景工作：啟動時先清一次，之後每小時清一次過期的 bridgeCode。這和 OAuth 專案的 PendingAuthorizeRequestCleanupService 是同一個模式，只是換成 .NET Framework 的 API。記憶體版、PostgreSQL 版都適用，因為兩者都實作了 DeleteExpired。</p>
+<ol>
+<li>新增 PCBRepairNavi&#x2F;Services&#x2F;Implements&#x2F;BridgeCodeCleanupService.cs</li>
+</ol>
+<figure class="highlight csharp"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">using</span> PCBRepairNavi.Helpers;</span><br><span class="line"><span class="keyword">using</span> PCBRepairNavi.Services.Interfaces;</span><br><span class="line"><span class="keyword">using</span> System;</span><br><span class="line"><span class="keyword">using</span> System.Threading;</span><br><span class="line"><span class="keyword">using</span> System.Threading.Tasks;</span><br><span class="line"><span class="keyword">using</span> System.Web.Hosting;</span><br><span class="line"><span class="keyword">using</span> System.Web.Mvc;</span><br><span class="line"></span><br><span class="line"><span class="keyword">namespace</span> <span class="title">PCBRepairNavi.Services.Sso</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;summary&gt;</span></span></span><br><span class="line">    <span class="comment"><span class="doctag">///</span> 定期清除過期的 bridgeCode：啟動時先清一次，之後每隔 Interval 清一次。</span></span><br><span class="line">    <span class="comment"><span class="doctag">///</span> 比照 OAuth.AuthorizationServer 的 PendingAuthorizeRequestCleanupService（BackgroundService + PeriodicTimer）；</span></span><br><span class="line">    <span class="comment"><span class="doctag">///</span> .NET Framework 沒有 BackgroundService，改用 IIS 認得的 HostingEnvironment.QueueBackgroundWorkItem。</span></span><br><span class="line">    <span class="comment"><span class="doctag">///</span> IIS 閒置關閉或回收時迴圈會停止，下次網站啟動時重新開始（閒置時不會產生新的 bridgeCode，不需要清除）。</span></span><br><span class="line">    <span class="comment"><span class="doctag">///</span> 多台主機時每台各自清除，DeleteExpired 為冪等操作</span></span><br><span class="line">    <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;/summary&gt;</span></span></span><br><span class="line">    <span class="keyword">public</span> <span class="keyword">static</span> <span class="keyword">class</span> <span class="title">BridgeCodeCleanupService</span></span><br><span class="line">    &#123;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">static</span> <span class="keyword">readonly</span> TimeSpan Interval = TimeSpan.FromHours(<span class="number">1</span>);</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">static</span> <span class="built_in">int</span> _started;</span><br><span class="line"></span><br><span class="line">        <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;summary&gt;</span>於 Application_Start 呼叫（須在 UnityConfig.RegisterComponents 之後）；重複呼叫只會啟動一次<span class="doctag">&lt;/summary&gt;</span></span></span><br><span class="line">        <span class="function"><span class="keyword">public</span> <span class="keyword">static</span> <span class="keyword">void</span> <span class="title">Start</span>()</span></span><br><span class="line">        &#123;</span><br><span class="line">            <span class="keyword">if</span> (Interlocked.Exchange(<span class="keyword">ref</span> _started, <span class="number">1</span>) == <span class="number">1</span>)</span><br><span class="line">            &#123;</span><br><span class="line">                <span class="keyword">return</span>;</span><br><span class="line">            &#125;</span><br><span class="line">            HostingEnvironment.QueueBackgroundWorkItem(cancellationToken =&gt; RunAsync(cancellationToken));</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;summary&gt;</span></span></span><br><span class="line">        <span class="comment"><span class="doctag">///</span> 清除一次。store 為 null（BridgeCodeStore.Provider 未設定支援的值）時略過，回傳 0。</span></span><br><span class="line">        <span class="comment"><span class="doctag">///</span> 獨立成方法以便單元測試</span></span><br><span class="line">        <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;/summary&gt;</span></span></span><br><span class="line">        <span class="function"><span class="keyword">public</span> <span class="keyword">static</span> <span class="built_in">int</span> <span class="title">RunOnce</span>(<span class="params">IBridgeCodeStore store, DateTime nowUtc</span>)</span></span><br><span class="line">        &#123;</span><br><span class="line">            <span class="keyword">return</span> store == <span class="literal">null</span> ? <span class="number">0</span> : store.DeleteExpired(nowUtc);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        <span class="function"><span class="keyword">private</span> <span class="keyword">static</span> <span class="keyword">async</span> Task <span class="title">RunAsync</span>(<span class="params">CancellationToken cancellationToken</span>)</span></span><br><span class="line">        &#123;</span><br><span class="line">            <span class="keyword">while</span> (!cancellationToken.IsCancellationRequested)</span><br><span class="line">            &#123;</span><br><span class="line">                <span class="keyword">try</span></span><br><span class="line">                &#123;</span><br><span class="line">                    <span class="built_in">int</span> deleted = RunOnce(BridgeCodeStoreResolver.Resolve(), DateTime.UtcNow);</span><br><span class="line">                    Log(<span class="string">$&quot;Cleanup completed. Deleted=<span class="subst">&#123;deleted&#125;</span>&quot;</span>);</span><br><span class="line">                &#125;</span><br><span class="line">                <span class="keyword">catch</span> (Exception ex)</span><br><span class="line">                &#123;</span><br><span class="line">                    <span class="comment">// 清除失敗不影響主要功能，記 log 後等下一輪再試。</span></span><br><span class="line">                    <span class="comment">// 背景執行緒沒有 HttpContext，ErrorLog.LogError（Elmah）無法記錄，改寫 TxtLogService</span></span><br><span class="line">                    Log(<span class="string">$&quot;Cleanup failed. <span class="subst">&#123;ex.GetType().Name&#125;</span>: <span class="subst">&#123;OneLine(ex.Message)&#125;</span>&quot;</span>);</span><br><span class="line">                &#125;</span><br><span class="line"></span><br><span class="line">                <span class="keyword">try</span></span><br><span class="line">                &#123;</span><br><span class="line">                    <span class="keyword">await</span> Task.Delay(Interval, cancellationToken).ConfigureAwait(<span class="literal">false</span>);</span><br><span class="line">                &#125;</span><br><span class="line">                <span class="keyword">catch</span> (OperationCanceledException)</span><br><span class="line">                &#123;</span><br><span class="line">                    <span class="keyword">return</span>;   <span class="comment">// IIS 關閉或回收：結束迴圈</span></span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        <span class="function"><span class="keyword">private</span> <span class="keyword">static</span> <span class="keyword">void</span> <span class="title">Log</span>(<span class="params"><span class="built_in">string</span> message</span>)</span></span><br><span class="line">        &#123;</span><br><span class="line">            ILogService logService = <span class="literal">null</span>;</span><br><span class="line">            <span class="keyword">try</span></span><br><span class="line">            &#123;</span><br><span class="line">                logService = DependencyResolver.Current.GetService&lt;ILogService&gt;();</span><br><span class="line">            &#125;</span><br><span class="line">            <span class="keyword">catch</span></span><br><span class="line">            &#123;</span><br><span class="line">                <span class="comment">// 取不到 log 服務時略過</span></span><br><span class="line">            &#125;</span><br><span class="line">            logService.TryLog(<span class="string">&quot;[SSO][bridge-cleanup] &quot;</span> + message);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        <span class="function"><span class="keyword">private</span> <span class="keyword">static</span> <span class="built_in">string</span> <span class="title">OneLine</span>(<span class="params"><span class="built_in">string</span> <span class="keyword">value</span></span>)</span></span><br><span class="line">        &#123;</span><br><span class="line">            <span class="keyword">if</span> (<span class="built_in">string</span>.IsNullOrEmpty(<span class="keyword">value</span>)) <span class="keyword">return</span> <span class="string">&quot;-&quot;</span>;</span><br><span class="line">            <span class="built_in">string</span> s = <span class="keyword">value</span>.Replace(<span class="string">&quot;\r&quot;</span>, <span class="string">&quot; &quot;</span>).Replace(<span class="string">&quot;\n&quot;</span>, <span class="string">&quot; &quot;</span>);</span><br><span class="line">            <span class="keyword">return</span> s.Length &gt; <span class="number">200</span> ? s.Substring(<span class="number">0</span>, <span class="number">200</span>) : s;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<ol start="2">
+<li>修改 PCBRepairNavi&#x2F;Global.asax.cs 的 Application_Start</li>
+</ol>
+<p>在第 41 行 BundleConfig.RegisterBundles(BundleTable.Bundles); 之後加入：</p>
+<figure class="highlight csharp"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// 定期清除過期的 SSO bridgeCode（須在 UnityConfig.RegisterComponents 之後，才取得到存放元件）</span></span><br><span class="line">Services.Sso.BridgeCodeCleanupService.Start();</span><br></pre></td></tr></table></figure>
+
+<ol start="3">
+<li>新增 PCBRepairNavi.Tests&#x2F;BridgeCodeCleanupServiceTests.cs</li>
+</ol>
+<figure class="highlight csharp"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">using</span> Microsoft.VisualStudio.TestTools.UnitTesting;</span><br><span class="line"><span class="keyword">using</span> PCBRepairNavi.Models.Sso;</span><br><span class="line"><span class="keyword">using</span> PCBRepairNavi.Services.Sso;</span><br><span class="line"><span class="keyword">using</span> System;</span><br><span class="line"></span><br><span class="line"><span class="keyword">namespace</span> <span class="title">PCBRepairNavi.Tests</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;summary&gt;</span></span></span><br><span class="line">    <span class="comment"><span class="doctag">///</span> 定期清除的單次邏輯（RunOnce）。背景迴圈本身依賴 IIS（HostingEnvironment），需於部署後確認 log</span></span><br><span class="line">    <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;/summary&gt;</span></span></span><br><span class="line">    [<span class="meta">TestClass</span>]</span><br><span class="line">    <span class="keyword">public</span> <span class="keyword">class</span> <span class="title">BridgeCodeCleanupServiceTests</span></span><br><span class="line">    &#123;</span><br><span class="line">        <span class="keyword">private</span> <span class="keyword">static</span> <span class="keyword">readonly</span> DateTime Now = <span class="keyword">new</span> DateTime(<span class="number">2026</span>, <span class="number">12</span>, <span class="number">10</span>, <span class="number">8</span>, <span class="number">0</span>, <span class="number">0</span>, DateTimeKind.Utc);</span><br><span class="line"></span><br><span class="line">        <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;summary&gt;</span>只刪除過期的資料，並回傳刪除筆數；未過期的仍可兌換<span class="doctag">&lt;/summary&gt;</span></span></span><br><span class="line">        [<span class="meta">TestMethod</span>]</span><br><span class="line">        <span class="function"><span class="keyword">public</span> <span class="keyword">void</span> <span class="title">RunOnce_DeletesOnlyExpired</span>()</span></span><br><span class="line">        &#123;</span><br><span class="line">            <span class="keyword">var</span> store = <span class="keyword">new</span> InMemoryBridgeCodeStore();</span><br><span class="line">            store.Create(<span class="keyword">new</span> BridgeCodeEntry &#123; CodeHash = <span class="string">&quot;expired&quot;</span>, Nonce = <span class="string">&quot;n&quot;</span>, ExpiresAtUtc = Now.AddSeconds(<span class="number">-1</span>) &#125;);</span><br><span class="line">            store.Create(<span class="keyword">new</span> BridgeCodeEntry &#123; CodeHash = <span class="string">&quot;valid&quot;</span>, Nonce = <span class="string">&quot;n&quot;</span>, ExpiresAtUtc = Now.AddSeconds(<span class="number">60</span>) &#125;);</span><br><span class="line"></span><br><span class="line">            Assert.AreEqual(<span class="number">1</span>, BridgeCodeCleanupService.RunOnce(store, Now));</span><br><span class="line">            Assert.IsNotNull(store.TryRedeem(<span class="string">&quot;valid&quot;</span>, Now));</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        &#123;</span><br><span class="line">            <span class="keyword">var</span> store = <span class="keyword">new</span> InMemoryBridgeCodeStore();</span><br><span class="line">            store.Create(<span class="keyword">new</span> BridgeCodeEntry &#123; CodeHash = <span class="string">&quot;expired&quot;</span>, Nonce = <span class="string">&quot;n&quot;</span>, ExpiresAtUtc = Now.AddSeconds(<span class="number">-1</span>) &#125;);</span><br><span class="line">            store.Create(<span class="keyword">new</span> BridgeCodeEntry &#123; CodeHash = <span class="string">&quot;valid&quot;</span>, Nonce = <span class="string">&quot;n&quot;</span>, ExpiresAtUtc = Now.AddSeconds(<span class="number">60</span>) &#125;);</span><br><span class="line"></span><br><span class="line">            Assert.AreEqual(<span class="number">1</span>, BridgeCodeCleanupService.RunOnce(store, Now));</span><br><span class="line">            Assert.IsNotNull(store.TryRedeem(<span class="string">&quot;valid&quot;</span>, Now));</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        <span class="comment"><span class="doctag">///</span> <span class="doctag">&lt;summary&gt;</span>存放元件未設定（Resolve 回傳 null）時略過，不可拋出例外讓背景迴圈中斷<span class="doctag">&lt;/summary&gt;</span></span></span><br><span class="line">        [<span class="meta">TestMethod</span>]</span><br><span class="line">        <span class="function"><span class="keyword">public</span> <span class="keyword">void</span> <span class="title">RunOnce_NullStore_ReturnsZero</span>()</span></span><br><span class="line">        &#123;</span><br><span class="line">            Assert.AreEqual(<span class="number">0</span>, BridgeCodeCleanupService.RunOnce(<span class="literal">null</span>, Now));</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>幾個重點說明</p>
+<ol>
+<li><p>對照 OAuth 專案：</p>
+<table>
+<thead>
+<tr>
+<th>OAuth（.NET 10）</th>
+<th>PNP（.NET Framework）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>builder.Services.AddHostedService&lt;...&gt;()</code></td>
+<td><code>BridgeCodeCleanupService.Start()</code>（Application_Start）</td>
+</tr>
+<tr>
+<td><code>BackgroundService.ExecuteAsync(stoppingToken)</code></td>
+<td><code>QueueBackgroundWorkItem(cancellationToken =&gt; RunAsync(...))</code></td>
+</tr>
+<tr>
+<td><code>PeriodicTimer + do &#123; &#125; while (WaitForNextTickAsync)</code></td>
+<td><code>while + await Task.Delay(Interval, token)</code></td>
+</tr>
+<tr>
+<td><code>catch (Exception ex) when (ex is not OperationCanceledException)</code></td>
+<td>清除的 catch 和 <code>Task.Delay</code> 的 <code>catch (OperationCanceledException)</code> 分開</td>
+</tr>
+<tr>
+<td><code>_logger.LogError</code></td>
+<td><code>TxtLogService（TryLog）</code></td>
+</tr>
+</tbody></table>
+</li>
+<li><p>為什麼用 QueueBackgroundWorkItem，不用 new Thread 或 Timer：IIS 回收應用程式集區時，會先透過 cancellationToken 通知它結束，最多等 30 秒。自己開的執行緒 IIS 不知道它的存在，可能被直接中斷。</p>
+</li>
+<li><p>Interlocked.Exchange 確保只啟動一次：Application_Start 正常只會執行一次，這是保險。萬一被呼叫兩次，也不會開出兩個迴圈。</p>
+</li>
+<li><p>背景執行緒沒有 HttpContext：PNP 的 ErrorLog.LogError 是寫到 Elmah，需要 HttpContext.Current。背景執行緒裡它是 null，例外會被 ErrorLog 內部默默吃掉。所以這裡改寫 TxtLogService，只記例外的類型和訊息（不含堆疊），訊息也先去掉換行、截到 200 字。</p>
+</li>
+<li><p>存放元件每次重新取得：每一輪都呼叫 BridgeCodeStoreResolver.Resolve()，和 OAuth 每次開 scope 取 Store 的做法對應。存放元件是單例，取得的成本很低。</p>
+</li>
+<li><p>RunOnce 獨立出來：背景迴圈依賴 IIS 無法單元測試，但「清一次」的邏輯可以，包括「沒設定存放元件時不能拋例外，否則背景迴圈會中斷」。</p>
+</li>
+<li><p>對使用者沒有影響：清理在背景執行，不佔用任何使用者的請求；失敗只記 log。</p>
+</li>
+<li><p>測試機（記憶體版本）也會執行：記憶體版本原本只在達到 10000 筆上限時才順便清理，現在也會每小時清一次。</p>
+</li>
+</ol>
+<p>測試步驟</p>
+<table>
+<thead>
+<tr>
+<th align="center">#</th>
+<th>操作</th>
+<th>驗證什麼</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="center">1</td>
+<td>用 VS「加入 → 新增項目」建立兩個檔案（才會加上 <code>&lt;Compile Include&gt;</code>），修改 Global.asax.cs，建置</td>
+<td>C# 7.3 相容</td>
+</tr>
+<tr>
+<td align="center">2</td>
+<td>執行全部測試</td>
+<td>28 個通過（新增 2 個）</td>
+</tr>
+<tr>
+<td align="center">3</td>
+<td>發行到測試機 &#x2F;PNP，開啟 PNP 首頁（讓網站啟動）</td>
+<td>—</td>
+</tr>
+<tr>
+<td align="center">4</td>
+<td>查看 <code>test_log.txt</code>（如果打得開）</td>
+<td>網站啟動時出現一筆 <code>[SSO][bridge-cleanup] Cleanup completed. Deleted=0</code>（剛啟動時記憶體裡沒有資料）</td>
+</tr>
+<tr>
+<td align="center">5</td>
+<td>Claude Code 跑一次登入流程，呼叫 ping</td>
+<td>加了背景工作後，原本的流程仍然正常</td>
+</tr>
+</tbody></table>
+<p>如果 test_log.txt 打不開，#4 沒辦法在測試機上確認。可以等之後有伺服器權限的人協助查看，或者先只確認 #5 正常。</p>
+<p>請執行後確認</p>
+<ul>
+<li><input disabled="" type="checkbox"> #1：建置成功</li>
+<li><input disabled="" type="checkbox"> #2：28 個測試通過</li>
+<li><input disabled="" type="checkbox"> #3：PNP 首頁正常開啟（Application_Start 沒有因為新增的程式失敗）</li>
+<li><input disabled="" type="checkbox"> #4（如果能看到 log）：有 Cleanup completed. Deleted&#x3D;0</li>
+<li><input disabled="" type="checkbox"> #5：登入流程正常</li>
 </ul>
 
       

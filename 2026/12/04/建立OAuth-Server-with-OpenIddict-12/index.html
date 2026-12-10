@@ -18,7 +18,7 @@
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/302.jpg">
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/url_encoded.jpg">
 <meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
-<meta property="article:modified_time" content="2026-12-10T03:11:33.018Z">
+<meta property="article:modified_time" content="2026-12-10T03:27:47.338Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -660,17 +660,8 @@
 <td>（選做）用瀏覽器開 bridge 網址取一個 code（nonce&#x3D;cleanup001），不要兌換，1 小時後再看 log</td>
 <td>出現 <code>Deleted=1</code>：證明清的是 request 在用的同一份資料</td>
 </tr>
-<tr>
-<td align="center">#3 一定要按 Ctrl + F5：test_log.txt 是靜態檔案，瀏覽器可能顯示快取的舊內容。</td>
-<td></td>
-<td></td>
-</tr>
-<tr>
-<td align="center">#5 想馬上驗證的話，可以暫時把 Interval 改成 TimeSpan.FromMinutes(2) 部署測試，確認後記得改回 1 小時。</td>
-<td></td>
-<td></td>
-</tr>
 </tbody></table>
+<p>#3 一定要按 Ctrl + F5：test_log.txt 是靜態檔案，瀏覽器可能顯示快取的舊內容。<br>#5 想馬上驗證的話，可以暫時把 Interval 改成 TimeSpan.FromMinutes(2) 部署測試，確認後記得改回 1 小時。</p>
 <p>請執行後確認</p>
 <ul>
 <li><input disabled="" type="checkbox"> #1：建置成功，28 個測試通過</li>

@@ -19,7 +19,7 @@
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/url_encoded.jpg">
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/expire_test.jpg">
 <meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
-<meta property="article:modified_time" content="2026-12-11T09:11:54.082Z">
+<meta property="article:modified_time" content="2026-12-11T09:18:48.623Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -616,6 +616,60 @@
 <li><input disabled="" type="checkbox"> #6：Authorization Server 主控台有 refresh 被拒的訊息（請貼給我，遮掉 token）</li>
 <li><input disabled="" type="checkbox"> 測完後，把 Program.cs 改回 30 分鐘，並用 git status 確認 OAuth repo 沒有殘留這個修改</li>
 </ul>
+<p><strong>補充：為什麼登出pnp後，refresh token就會失敗</strong></p>
+<p>因為 refresh_token 裡記著這次 PNP 登入的 tokenId。Authorization Server 每次換新 token 時，都會拿這個 tokenId 回去問 PNP「這次登入還有效嗎」，而 PNP 的登出正好會把這個 tokenId 標記為已登出。</p>
+<p>整條鏈：從 PNP 登入到 refresh 被拒</p>
+<ol>
+<li><p>PNP 登入時，產生一個 tokenId<br>AccountController.Login 登入成功時，會在 SQL Server 的 UserToken 表新增一筆紀錄，這筆的 ID 就是 tokenId。這個 tokenId 會寫進 .ASPXAUTH 的 UserData：siteCode&#x3D;…;tokenId&#x3D;12345;</p>
+</li>
+<li><p>bridge／redeem 把 tokenId 交給 Authorization Server</p>
+</li>
+</ol>
+<ul>
+<li>&#x2F;sso&#x2F;bridge 從 .ASPXAUTH 解出 tokenId，存進 bridgeCode。</li>
+<li>redeem 時回傳 { “userName”, “siteCode”, “tokenId”: 12345, “ticketExpiration” }。</li>
+</ul>
+<ol start="3">
+<li><p>Authorization Server 把 tokenId 存進 token<br>AuthorizationController.cs:299：<br>identity.SetClaim(“token_id”, pending.TokenId?.ToString());<br>這個 claim 會同時存在 access_token 和 refresh_token 裡。refresh_token 是加密的，只有 Authorization Server 解得開。</p>
+</li>
+<li><p>PNP 登出時，標記這個 tokenId<br>在 PNP 網頁按「登出」，PNP 會把 UserToken 裡 ID &#x3D; 12345 那一筆的 LogoutTime 寫上登出時間。</p>
+</li>
+<li><p>refresh 時，Authorization Server 回去問 PNP<br>AuthorizationController.cs:211-253，換新 token 的流程：</p>
+</li>
+</ol>
+<figure class="highlight csharp"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">else</span> <span class="keyword">if</span> (request.IsRefreshTokenGrantType())</span><br><span class="line">&#123;</span><br><span class="line">    <span class="comment">// 從 refresh_token 解出建立時的身分資料</span></span><br><span class="line">    <span class="keyword">var</span> tokenIdClaim = result.Principal.GetClaim(<span class="string">&quot;token_id&quot;</span>);             <span class="comment">// ← 12345</span></span><br><span class="line">    ...</span><br><span class="line">    <span class="comment">// 第1層：向身分來源查詢 tokenId 是否已被登出/被踢（查詢失敗也視為未通過）</span></span><br><span class="line">    <span class="keyword">var</span> isActive = <span class="keyword">await</span> _identityProviderClient.IsTokenActiveAsync(provider, <span class="built_in">int</span>.Parse(tokenIdClaim));</span><br><span class="line">    <span class="keyword">if</span> (!isActive)</span><br><span class="line">    &#123;</span><br><span class="line">        <span class="keyword">await</span> RevokeTokenChainAsync(result.Principal);                    <span class="comment">// ← 撤銷整條 token 鏈</span></span><br><span class="line">        <span class="keyword">return</span> RejectRefreshToken(<span class="string">&quot;PNP tokenId 已被登出/被踢。&quot;</span>, userName);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="comment">// 第2層：ticketExpiration 絕對上限（PNP 登入的 12 小時效期）</span></span><br><span class="line">    ...</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+<p>IsTokenActiveAsync 就是用 HMAC 密鑰 B 呼叫 PNP 的 POST &#x2F;api&#x2F;internal&#x2F;sso&#x2F;token-status，送出 {“tokenId”:12345}。</p>
+<ol start="6">
+<li>PNP 回答「已登出」<br>InternalSsoApiController.TokenStatus 呼叫：</li>
+</ol>
+<figure class="highlight sql"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">SELECT</span> <span class="built_in">COUNT</span>(<span class="operator">*</span>) <span class="keyword">FROM</span> &quot;UserToken&quot; <span class="keyword">WHERE</span> &quot;ID&quot; <span class="operator">=</span> <span class="number">12345</span> <span class="keyword">AND</span> &quot;LogoutTime&quot; <span class="keyword">IS</span> <span class="keyword">NULL</span></span><br></pre></td></tr></table></figure>
+<p>第 4 步已經寫入 LogoutTime，查詢結果是 0 → 回傳 {“active”: false}。</p>
+<ol start="7">
+<li>Authorization Server 拒絕，並撤銷整條鏈<br>isActive 是 false，所以：</li>
+</ol>
+<ul>
+<li>RevokeTokenChainAsync：撤銷這次授權底下所有的 access_token 和 refresh_token</li>
+<li>回傳錯誤給 Claude Code，Claude Code 只能要求使用者重新登入</li>
+</ul>
+<p>比喻<br>tokenId 像是 PNP 發給這次登入的場次編號。Authorization Server 每次幫你換新的通行證之前，都會打電話給 PNP 確認：「12345 號場次還在嗎？」你在 PNP 按登出，就等於把 12345 號場次結束了，下次確認時 PNP 就回答「已結束」，Authorization Server 就不再發通行證，連你手上還沒用完的備用通行證也一起作廢。</p>
+<p>兩個補充</p>
+<table>
+<thead>
+<tr>
+<th>補充</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>「查詢失敗也視為未通過」</td>
+<td>程式註解特別寫了這一點：如果 PNP 連不上，或 token-status 回 503，<code>IsTokenActiveAsync</code> 也會回傳 <code>false</code>，refresh 同樣被拒。這就是 fail-closed：寧可讓使用者重新登入，也不讓可能已經登出的人繼續使用</td>
+</tr>
+<tr>
+<td>第 2 層：12 小時絕對上限</td>
+<td>就算沒有登出，PNP 的登入（<code>.ASPXAUTH</code>）12 小時後到期，refresh 也會被拒（<code>ticket_expiration</code>）。所以 MCP 的使用時間不會超過 PNP 登入本身的效期</td>
+</tr>
+</tbody></table>
+<p>這也說明了上一則提到的延遲：這個檢查只在 refresh 時才做。手上的 access_token 還沒過期前，MCP Server 不會去問 PNP，所以登出後最多還能用 30 分鐘。</p>
 
       
     </div>

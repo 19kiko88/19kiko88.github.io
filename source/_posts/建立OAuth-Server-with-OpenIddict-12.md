@@ -13,6 +13,7 @@ tags:
 - PNP 登入成功後直接回到 /sso/bridge
 - /sso/bridge 發出 code 後顯示「PNP Login Successful」提示頁
 - PostgreSQL 版 bridgeCode 存放實作
+- bridgeCode 定期清除（比照 OAuth 的 PendingAuthorizeRequestCleanupService）
 <!-- more -->
 #
 #
@@ -595,3 +596,439 @@ namespace PCBRepairNavi.Tests
 - [ ] #4：測試機的登入流程正常
 - [ ] 如果出現 FileNotFoundException 或組件版本相關的錯誤（測試專案載入 Npgsql 的相依套件時可能發生），請貼上錯誤訊息
 - [ ] 回報時，請不要貼出 PostgreSQL 的密碼
+#
+#
+#
+---
+## bridgeCode 定期清除（比照 OAuth 的 PendingAuthorizeRequestCleanupService）
+這一步在做什麼
+
+網站啟動時，開一個 IIS 認得的背景工作：啟動時先清一次，之後每小時清一次過期的 bridgeCode。和 OAuth 專案的 PendingAuthorizeRequestCleanupService 是同一個模式，換成 .NET Framework 的 API。記憶體版、PostgreSQL 版都適用。
+
+1. 新增 PCBRepairNavi/Services/Implements/UnavailableBridgeCodeStore.cs和 InMemoryBridgeCodeStore、PostgresBridgeCodeStore 放在同一個資料夾，namespace 也相同。
+``` csharp
+using PCBRepairNavi.Models.Sso;
+using System;
+
+namespace PCBRepairNavi.Services.Sso
+{
+    /// <summary>
+    /// BridgeCodeStore.Provider 不是支援的值時使用的存放元件：每個方法都拋出例外。
+    /// 讓 IBridgeCodeStore 一定有註冊，Controller 可以用建構子注入；
+    /// 呼叫時的例外由 Controller 既有的 try/catch 轉成 503，只讓 SSO 失敗，不影響網站其他功能
+    /// </summary>
+    public class UnavailableBridgeCodeStore : IBridgeCodeStore
+    {
+        private const string Message = "BridgeCodeStore is not configured. Check Web.config appSettings 'BridgeCodeStore.Provider' (InMemory or PostgreSql).";
+
+        public bool Create(BridgeCodeEntry entry)
+        {
+            throw new InvalidOperationException(Message);
+        }
+
+        public BridgeCodeEntry TryRedeem(string codeHash, DateTime nowUtc)
+        {
+            throw new InvalidOperationException(Message);
+        public BridgeCodeEntry TryRedeem(string codeHash, DateTime nowUtc)
+        {
+            throw new InvalidOperationException(Message);
+        }
+
+        public int DeleteExpired(DateTime nowUtc)
+        {
+            throw new InvalidOperationException(Message);
+        }
+    }
+}
+```
+
+2. 新增 PCBRepairNavi/App_Start/BridgeCodeCleanupService.cs
+用 VS 的「加入 → 新增項目」建立，舊式 csproj 才會加上 <Compile Include>。
+``` csharp
+using PCBRepairNavi.Helpers;
+using PCBRepairNavi.Services;
+using PCBRepairNavi.Services.Interfaces;
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Hosting;
+
+namespace PCBRepairNavi
+{
+    /// <summary>
+    /// 定期清除過期的 bridgeCode：啟動時先清一次，之後每隔 Interval 清一次。
+    /// 比照 OAuth.AuthorizationServer 的 PendingAuthorizeRequestCleanupService（BackgroundService + PeriodicTimer）；
+    /// .NET Framework 沒有 BackgroundService，改用 IIS 認得的 HostingEnvironment.QueueBackgroundWorkItem。
+    /// 由 UnityConfig 在建立存放元件時呼叫 Start，直接交付同一個物件，背景執行緒不向容器取得服務。
+    /// IIS 閒置關閉或回收時迴圈會停止，下次網站啟動時重新開始（閒置時不會產生新的 bridgeCode，不需要清除）。
+    /// 多台主機時每台各自清除，DeleteExpired 為冪等操作
+    /// </summary>
+    public static class BridgeCodeCleanupService
+    {
+        private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+        private static int _started;
+
+        /// <summary>啟動背景清除；重複呼叫只會啟動一次</summary>
+        /// <param name="store">與 Unity 註冊的同一個存放元件物件</param>
+        /// <param name="logService">寫入清除結果；背景執行緒沒有 HttpContext，Elmah 無法記錄</param>
+        public static void Start(IBridgeCodeStore store, ILogService logService)
+        {
+            if (store == null || Interlocked.Exchange(ref _started, 1) == 1)
+            {
+                return;
+            }
+            HostingEnvironment.QueueBackgroundWorkItem(cancellationToken => RunAsync(store, logService, cancellationToken));
+        }
+
+        /// <summary>清除一次。store 為 null 時略過，回傳 0。獨立成方法以便單元測試</summary>
+        public static int RunOnce(IBridgeCodeStore store, DateTime nowUtc)
+        {
+            return store == null ? 0 : store.DeleteExpired(nowUtc);
+        }
+
+        private static async Task RunAsync(IBridgeCodeStore store, ILogService logService, CancellationToken cancellationToken)
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    int deleted = RunOnce(store, DateTime.UtcNow);
+                    logService.TryLog($"[SSO][bridge-cleanup] Cleanup completed. Deleted={deleted}");
+                }
+                catch (Exception ex)
+                {
+                    // 清除失敗不影響主要功能，記 log 後等下一輪再試
+                    logService.TryLog($"[SSO][bridge-cleanup] Cleanup failed. {ex.GetType().Name}: {OneLine(ex.Message)}");
+                }
+
+                try
+                {
+                    await Task.Delay(Interval, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;   // IIS 關閉或回收：結束迴圈
+                }
+            }
+        }
+
+        private static string OneLine(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return "-";
+            string s = value.Replace("\r", " ").Replace("\n", " ");
+            return s.Length > 200 ? s.Substring(0, 200) : s;
+        }
+    }
+}
+```
+
+3. 新增 PCBRepairNavi.Tests/BridgeCodeCleanupServiceTests.cs
+``` csharp
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using PCBRepairNavi;
+using PCBRepairNavi.Models.Sso;
+using PCBRepairNavi.Services.Sso;
+using System;
+
+namespace PCBRepairNavi.Tests
+{
+    /// <summary>
+    /// 定期清除的單次邏輯（RunOnce）。背景迴圈本身依賴 IIS（HostingEnvironment），需於部署後確認 log
+    /// </summary>
+    [TestClass]
+    public class BridgeCodeCleanupServiceTests
+    {
+        private static readonly DateTime Now = new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc);
+
+        /// <summary>只刪除過期的資料，並回傳刪除筆數；未過期的仍可兌換</summary>
+        [TestMethod]
+        public void RunOnce_DeletesOnlyExpired()
+        {
+            var store = new InMemoryBridgeCodeStore();
+            store.Create(new BridgeCodeEntry { CodeHash = "expired", Nonce = "n", ExpiresAtUtc = Now.AddSeconds(-1) });
+            store.Create(new BridgeCodeEntry { CodeHash = "valid", Nonce = "n", ExpiresAtUtc = Now.AddSeconds(60) });
+
+            Assert.AreEqual(1, BridgeCodeCleanupService.RunOnce(store, Now));
+            Assert.IsNotNull(store.TryRedeem("valid", Now));
+        }
+
+        /// <summary>存放元件未設定（Resolve 回傳 null）時略過，不可拋出例外讓背景迴圈中斷</summary>
+        [TestMethod]
+        public void RunOnce_NullStore_ReturnsZero()
+        {
+            Assert.AreEqual(0, BridgeCodeCleanupService.RunOnce(null, Now));
+        }
+    }
+}
+```
+
+4. 修改 PCBRepairNavi/App_Start/UnityConfig.cs
+把目前的存放元件註冊區塊，整段換成：
+``` csharp
+            // SSO bridgeCode 儲存（Handoff-ResourceServer.md 第8.5節）：依 Web.config 切換實作。
+            // 自己建立一個物件，註冊給 Unity（RegisterInstance = Singleton，bridge、redeem 以建構子注入取得的就是它），
+            // 並交給定期清除服務，背景清除直接使用這個物件，不需要向容器取得服務。
+            // 設定值不支援時註冊 UnavailableBridgeCodeStore（呼叫即拋例外 → SSO 端點回 503），不啟動清除，不影響 PNP 其他功能
+            IBridgeCodeStore bridgeCodeStore;
+            string bridgeCodeStoreProvider = WebConfigurationManager.AppSettings["BridgeCodeStore.Provider"];
+            if (string.Equals(bridgeCodeStoreProvider, "InMemory", System.StringComparison.OrdinalIgnoreCase))
+            {
+                bridgeCodeStore = new InMemoryBridgeCodeStore();
+            }
+            else if (string.Equals(bridgeCodeStoreProvider, "PostgreSql", System.StringComparison.OrdinalIgnoreCase))
+            {
+                // 使用既有的 PGSQLConnection（PGSQLDataContext 已解密）；資料表須先由 DBA 建立，不存在時 SSO 端點回 503
+                bridgeCodeStore = new PostgresBridgeCodeStore(Repository.PGSQLDataContext.ConnStr);
+            }
+            else
+            {
+                bridgeCodeStore = new UnavailableBridgeCodeStore();
+            }
+
+            container.RegisterInstance<IBridgeCodeStore>(bridgeCodeStore);
+
+            if (!(bridgeCodeStore is UnavailableBridgeCodeStore))
+            {
+                BridgeCodeCleanupService.Start(bridgeCodeStore, new TxtLogService(txtFilePath));
+            }
+```
+
+5. 修改 PCBRepairNavi/Controllers/SsoBridgeController.cs
+(a) 欄位和建構子：
+``` csharp
+        private readonly ILogService _logService;
+        private readonly IBridgeCodeStore _bridgeCodeStore;
+
+        public SsoBridgeController(ILogService logService, IBridgeCodeStore bridgeCodeStore)
+        {
+            _logService = logService;
+            _bridgeCodeStore = bridgeCodeStore;
+        }
+```
+(b) 第 80～85 行，刪除這段：
+``` csharp
+                IBridgeCodeStore store = BridgeCodeStoreResolver.Resolve();
+                if (store == null)
+                {
+                    Log("Rejected. Reason=StoreNotConfigured (check BridgeCodeStore.Provider)");
+                    return PlainStatus(503, "Service Unavailable");
+                }
+```
+(c) 後面的 if (!store.Create(entry)) 改成：
+``` csharp
+if (!_bridgeCodeStore.Create(entry))
+```
+
+6. 修改 PCBRepairNavi/Controllers/InternalSsoApiController.cs
+(a) 建構子：
+``` csharp
+        private readonly IBridgeCodeStore _bridgeCodeStore;
+
+        public InternalSsoApiController(ILogService logService, IBridgeCodeStore bridgeCodeStore)
+            : base(logService)
+        {
+            _bridgeCodeStore = bridgeCodeStore;
+        }
+```
+(b) Redeem 裡，刪除這段：
+``` csharp
+            IBridgeCodeStore store = BridgeCodeStoreResolver.Resolve();
+            if (store == null)
+            {
+                Log("redeem", "Rejected. Reason=StoreNotConfigured (check BridgeCodeStore.Provider)");
+                return JsonStatus(503, new { message = "Service Unavailable" });
+            }
+```
+(c) entry = store.TryRedeem(...) 改成：
+``` csharp
+    entry = _bridgeCodeStore.TryRedeem(BridgeCodeHelper.Hash(req.Code), DateTime.UtcNow);
+```
+
+7. 新增 PCBRepairNavi.Tests/UnavailableBridgeCodeStoreTests.cs
+``` csharp
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using PCBRepairNavi.Services.Sso;
+using System;
+
+namespace PCBRepairNavi.Tests
+{
+    /// <summary>
+    /// 設定值不支援時的存放元件：每個方法都必須拋出例外（由 Controller 的 try/catch 轉成 503），
+    /// 不可默默成功（否則 bridge 會發出存不進去的 code，使用者登入到一半才失敗）
+    /// </summary>
+    [TestClass]
+    public class UnavailableBridgeCodeStoreTests
+    {
+        [TestMethod]
+        public void AllMethods_ThrowInvalidOperationException()
+        {
+            var store = new UnavailableBridgeCodeStore();
+
+            Assert.ThrowsException<InvalidOperationException>(() => store.Create(new PCBRepairNavi.Models.Sso.BridgeCodeEntry { CodeHash = "h" }));
+            Assert.ThrowsException<InvalidOperationException>(() => store.TryRedeem("h", DateTime.UtcNow));
+            Assert.ThrowsException<InvalidOperationException>(() => store.DeleteExpired(DateTime.UtcNow));
+        }
+    }
+}
+```
+
+幾個重點說明
+1. 「同一個物件」一目了然：UnityConfig 裡的 bridgeCodeStore 變數，同時交給 RegisterInstance（bridge、redeem 經由建構子注入取得）和 BridgeCodeCleanupService.Start（背景清除）。
+
+
+測試步驟
+| 操作 | 驗證什麼 |
+|---|---|
+| 建置 | 沒有錯誤；確認專案裡已經沒有 `BridgeCodeStoreResolver`、Global.asax.cs 沒有呼叫 `Start()` |
+| 執行全部測試 | 29 個通過（新增 `UnavailableBridgeCodeStoreTests` 1 個） |
+| 發行到測試機 /PNP，開啟 PNP 首頁 | 網站正常啟動 |
+| 開 `test_log.txt`，按 Ctrl + F5 | 出現 `[SSO][bridge-cleanup] Cleanup completed. Deleted=0`：背景清除第一次真正執行 |
+| Claude Code（Authorization Server 用 `https-pnp`）清除驗證後重新登入，呼叫 ping 和 ECN/RCN | bridge、redeem 的建構子注入正常，流程不變 |
+| （選做）從 bridge 取一個 code 不兌換，1 小時後看 log | `Deleted=1`：背景清的是 bridge 用的同一個物件 |
+
+**#6的測試流程：**
+1. 用已經登入測試機 PNP 的瀏覽器，開啟：
+https://tp-caevm-vt01.corpnet.asus/PNP/sso/bridge?return_url=https%3A%2F%2Flocalhost%3A7280%2Fconnect%2Fauthorize%2Fbridge-callback&nonce=cleanup001
+2. 看到「PNP Login Successful」，接著轉到 localhost:7280 並顯示錯誤，這是正常的。網址列出現 bridgeCode= 就代表 code 已經發出並存進去了。
+3. 測試時，把BridgeCodeCleanupService.cs過期時間改為2分鐘
+``` csharp
+private static readonly TimeSpan Interval = TimeSpan.FromMinutes(2);
+```
+4. 查看log.
+{% asset_image expire_test.jpg expire_test %}
+
+
+請執行後確認
+- [ ] #1：建置成功
+- [ ] #2：29 個測試通過
+- [ ] #3：PNP 首頁正常
+- [ ] #4：有 Cleanup completed. Deleted=0
+- [ ] #5：登入流程正常，ping 顯示你的 PNP 帳號
+#
+#
+#
+---
+## 驗證「PNP 登出後，refresh_token 換新被拒」
+
+這一步在做什麼
+確認整條撤銷連動是通的：
+
+使用者在 PNP 登出（UserToken.LogoutTime 被寫入）
+→ access_token 過期，Claude Code 拿 refresh_token 去換新的
+→ Authorization Server 呼叫 PNP 的 token-status（密鑰 B）
+→ PNP 回 {"active":false}
+→ Authorization Server 拒絕換新 → Claude Code 要求重新登入
+
+token-status 本身之前已經用腳本測過（active: true／false 都驗證過），但「Authorization Server 在 refresh 時真的有呼叫它，而且會依結果拒絕」還沒有在真正的 PNP 上驗證過。
+access_token 的效期是 30 分鐘，為了不用每次等 30 分鐘，暫時把效期改成 2 分鐘，驗證完再改回來（和上次 Interval 的做法相同）。
+
+
+1. 暫時修改 OAuth repo 的 OAuth.AuthorizationServer/Program.cs
+找到：
+``` csharp
+        options.SetAccessTokenLifetime(TimeSpan.FromMinutes(30));
+```
+改成：
+``` csharp
+        // TODO：測試「PNP 登出後 refresh 被拒」用 2 分鐘，驗證完成後改回 TimeSpan.FromMinutes(30)
+        options.SetAccessTokenLifetime(TimeSpan.FromMinutes(2));
+```
+
+2. 啟動服務
+- Authorization Server：dotnet run --launch-profile https-pnp（身分來源是測試機 PNP）
+- MCP Server：dotnet run --launch-profile https
+- 確認預設瀏覽器已經登入測試機的 PNP
+
+
+幾個重點說明
+1. 為什麼要先等 access_token 過期：Claude Code 只有在 access_token 過期（或被 MCP Server 拒絕）時，才會拿 refresh_token 去換新的。Authorization Server 也只有在換新的時候，才會向 PNP 確認登入狀態。
+2. 過期要多等一點時間：MCP Server 驗證 token 時容許 30 秒的時鐘差（ClockSkew），所以實際上大約 2 分 30 秒後，token 才會被拒絕。保險起見，等 3 分鐘以上。
+3. 先做「沒登出」的對照組：先確認「沒登出時 refresh 會成功」，才能證明之後的失敗是因為登出，而不是 refresh 本身就壞了。
+4. PNP 的登出會寫入 UserToken.LogoutTime：這正是 IsTokenActive 判斷的依據（LogoutTime IS NULL）。所以一定要用 PNP 網頁上的登出功能，不能只是關掉瀏覽器或清除 cookie，否則 UserToken 不會被標記為登出。
+5. 這一步只改 Authorization Server 的設定：PNP、MCP Server 都不用改，也不用重新發行。
+
+
+測試步驟
+| 操作 | 驗證什麼 |
+|---|---|
+| Claude Code（`D:\Homer\Test\mcp`，記得設定 `NODE_EXTRA_CA_CERTS`）：`/mcp` → `pnp-mcp` → 清除驗證 → Authenticate；然後呼叫 ping | 登入成功，ping 顯示你的 PNP 帳號 |
+| 等 3 分鐘以上，再呼叫一次 ping | 對照組：access_token 已過期，Claude Code 自動 refresh，PNP 回 `active:true`，refresh 成功，ping 正常回應，不需要重新登入 |
+| 在瀏覽器的 PNP 網頁按「登出」 | — |
+| 再等 3 分鐘以上，呼叫 ping | refresh 時 PNP 回 `active:false`，Authorization Server 拒絕，Claude Code 要求重新驗證（或回報驗證失敗） |
+| 查看 PNP 的 `test_log.txt`（Ctrl + F5） | 第 2 步之後有一筆 `[InternalApi][sso.token-status] TokenId=... Active=True`；第 4 步之後有一筆 `Active=False`，而且兩筆的 TokenId 相同 |
+| 查看 Authorization Server 主控台 | 第 4 步時有 refresh 被拒的 log |
+
+
+請執行後確認
+- [ ] #1：登入成功
+- [ ] #2：不需要重新登入，ping 正常
+- [ ] #4：Claude Code 要求重新驗證，或顯示驗證失敗
+{% asset_image call_mcp_fail.jpg call_mcp_fail%}
+- [ ] #5：test_log.txt 有 Active=True 和 Active=False 兩筆，TokenId 相同
+{% asset_image log_tokenid.jpg log_tokenid %}
+- [ ] #6：Authorization Server 主控台有 refresh 被拒的訊息（請貼給我，遮掉 token）
+{% asset_image refresh_fail.jpg refresh_fail %}
+- [ ] 測完後，把 Program.cs 改回 30 分鐘，並用 git status 確認 OAuth repo 沒有殘留這個修改
+
+
+**補充：為什麼登出pnp後，refresh token就會失敗**
+
+因為 refresh_token 裡記著這次 PNP 登入的 tokenId。Authorization Server 每次換新 token 時，都會拿這個 tokenId 回去問 PNP「這次登入還有效嗎」，而 PNP 的登出正好會把這個 tokenId 標記為已登出。
+
+整條鏈：從 PNP 登入到 refresh 被拒
+
+1. PNP 登入時，產生一個 tokenId
+AccountController.Login 登入成功時，會在 SQL Server 的 UserToken 表新增一筆紀錄，這筆的 ID 就是 tokenId。這個 tokenId 會寫進 .ASPXAUTH 的 UserData：siteCode=...;tokenId=12345;
+
+2. bridge／redeem 把 tokenId 交給 Authorization Server
+- /sso/bridge 從 .ASPXAUTH 解出 tokenId，存進 bridgeCode。
+- redeem 時回傳 { "userName", "siteCode", "tokenId": 12345, "ticketExpiration" }。
+
+3. Authorization Server 把 tokenId 存進 token
+AuthorizationController.cs:299：
+identity.SetClaim("token_id", pending.TokenId?.ToString());
+這個 claim 會同時存在 access_token 和 refresh_token 裡。refresh_token 是加密的，只有 Authorization Server 解得開。
+
+4. PNP 登出時，標記這個 tokenId
+在 PNP 網頁按「登出」，PNP 會把 UserToken 裡 ID = 12345 那一筆的 LogoutTime 寫上登出時間。
+
+5. refresh 時，Authorization Server 回去問 PNP
+AuthorizationController.cs:211-253，換新 token 的流程：
+``` csharp
+else if (request.IsRefreshTokenGrantType())
+{
+    // 從 refresh_token 解出建立時的身分資料
+    var tokenIdClaim = result.Principal.GetClaim("token_id");             // ← 12345
+    ...
+    // 第1層：向身分來源查詢 tokenId 是否已被登出/被踢（查詢失敗也視為未通過）
+    var isActive = await _identityProviderClient.IsTokenActiveAsync(provider, int.Parse(tokenIdClaim));
+    if (!isActive)
+    {
+        await RevokeTokenChainAsync(result.Principal);                    // ← 撤銷整條 token 鏈
+        return RejectRefreshToken("PNP tokenId 已被登出/被踢。", userName);
+    }
+
+    // 第2層：ticketExpiration 絕對上限（PNP 登入的 12 小時效期）
+    ...
+}
+```
+IsTokenActiveAsync 就是用 HMAC 密鑰 B 呼叫 PNP 的 POST /api/internal/sso/token-status，送出 {"tokenId":12345}。
+
+6. PNP 回答「已登出」
+InternalSsoApiController.TokenStatus 呼叫：
+``` sql
+SELECT COUNT(*) FROM "UserToken" WHERE "ID" = 12345 AND "LogoutTime" IS NULL
+```
+第 4 步已經寫入 LogoutTime，查詢結果是 0 → 回傳 {"active": false}。
+
+7. Authorization Server 拒絕，並撤銷整條鏈
+isActive 是 false，所以：
+- RevokeTokenChainAsync：撤銷這次授權底下所有的 access_token 和 refresh_token
+- 回傳錯誤給 Claude Code，Claude Code 只能要求使用者重新登入
+
+比喻
+tokenId 像是 PNP 發給這次登入的場次編號。Authorization Server 每次幫你換新的通行證之前，都會打電話給 PNP 確認：「12345 號場次還在嗎？」你在 PNP 按登出，就等於把 12345 號場次結束了，下次確認時 PNP 就回答「已結束」，Authorization Server 就不再發通行證，連你手上還沒用完的備用通行證也一起作廢。
+
+兩個補充
+{% asset_image table.jpg table %}
+這也說明了上一則提到的延遲：這個檢查只在 refresh 時才做。手上的 access_token 還沒過期前，MCP Server 不會去問 PNP，所以登出後最多還能用 30 分鐘。

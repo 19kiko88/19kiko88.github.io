@@ -22,7 +22,7 @@
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/log_tokenid.jpg">
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/refresh_fail.jpg">
 <meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
-<meta property="article:modified_time" content="2026-12-11T09:52:17.392Z">
+<meta property="article:modified_time" content="2026-12-11T09:55:42.019Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -668,17 +668,17 @@
 <table>
 <thead>
 <tr>
-<th>補充</th>
-<th>說明</th>
+<th align="left">補充</th>
+<th align="left">說明</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>「查詢失敗也視為未通過」</td>
-<td>程式註解特別寫了這一點：如果 PNP 連不上，或 token-status 回 503，<code>IsTokenActiveAsync</code> 也會回傳 <code>false</code>，refresh 同樣被拒。這就是 fail-closed：寧可讓使用者重新登入，也不讓可能已經登出的人繼續使用</td>
+<td align="left">「查詢失敗也視為未通過」</td>
+<td align="left">程式註解特別寫了這一點：如果 PNP 連不上，或 token-status 回 503，<code>IsTokenActiveAsync</code> 也會回傳 <code>false</code>，refresh 同樣被拒。這就是 fail-closed：寧可讓使用者重新登入，也不讓可能已經登出的人繼續使用</td>
 </tr>
 <tr>
-<td>第 2 層：12 小時絕對上限</td>
-<td>就算沒有登出，PNP 的登入（<code>.ASPXAUTH</code>）12 小時後到期，refresh 也會被拒（<code>ticket_expiration</code>）。所以 MCP 的使用時間不會超過 PNP 登入本身的效期</td>
+<td align="left">第 2 層：12 小時絕對上限</td>
+<td align="left">就算沒有登出，PNP 的登入（<code>.ASPXAUTH</code>）12 小時後到期，refresh 也會被拒（<code>ticket_expiration</code>）。所以 MCP 的使用時間不會超過 PNP 登入本身的效期</td>
 </tr>
 </tbody></table>
 <p>這也說明了上一則提到的延遲：這個檢查只在 refresh 時才做。手上的 access_token 還沒過期前，MCP Server 不會去問 PNP，所以登出後最多還能用 30 分鐘。</p>

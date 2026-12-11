@@ -19,7 +19,7 @@
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/url_encoded.jpg">
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/expire_test.jpg">
 <meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
-<meta property="article:modified_time" content="2026-12-11T06:52:42.126Z">
+<meta property="article:modified_time" content="2026-12-11T07:06:23.299Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -497,38 +497,31 @@
 <table>
 <thead>
 <tr>
-<th align="center">#</th>
 <th>操作</th>
 <th>驗證什麼</th>
 </tr>
 </thead>
 <tbody><tr>
-<td align="center">1</td>
 <td>建置</td>
 <td>沒有錯誤；確認專案裡已經沒有 <code>BridgeCodeStoreResolver</code>、Global.asax.cs 沒有呼叫 <code>Start()</code></td>
 </tr>
 <tr>
-<td align="center">2</td>
 <td>執行全部測試</td>
 <td>29 個通過（新增 <code>UnavailableBridgeCodeStoreTests</code> 1 個）</td>
 </tr>
 <tr>
-<td align="center">3</td>
 <td>發行到測試機 &#x2F;PNP，開啟 PNP 首頁</td>
 <td>網站正常啟動</td>
 </tr>
 <tr>
-<td align="center">4</td>
 <td>開 <code>test_log.txt</code>，按 Ctrl + F5</td>
 <td>出現 <code>[SSO][bridge-cleanup] Cleanup completed. Deleted=0</code>：背景清除第一次真正執行</td>
 </tr>
 <tr>
-<td align="center">5</td>
 <td>Claude Code（Authorization Server 用 <code>https-pnp</code>）清除驗證後重新登入，呼叫 ping 和 ECN&#x2F;RCN</td>
 <td>bridge、redeem 的建構子注入正常，流程不變</td>
 </tr>
 <tr>
-<td align="center">6</td>
 <td>（選做）從 bridge 取一個 code 不兌換，1 小時後看 log</td>
 <td><code>Deleted=1</code>：背景清的是 bridge 用的同一個物件</td>
 </tr>

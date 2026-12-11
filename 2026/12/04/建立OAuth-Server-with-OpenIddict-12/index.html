@@ -19,7 +19,7 @@
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/url_encoded.jpg">
 <meta property="og:image" content="http://example.com/2026/12/04/%E5%BB%BA%E7%AB%8BOAuth-Server-with-OpenIddict-12/expire_test.jpg">
 <meta property="article:published_time" content="2026-12-04T06:32:12.000Z">
-<meta property="article:modified_time" content="2026-12-11T07:06:23.299Z">
+<meta property="article:modified_time" content="2026-12-11T09:11:54.082Z">
 <meta property="article:author" content="John Doe">
 <meta property="article:tag" content="OAuth">
 <meta property="article:tag" content="OpenIddict">
@@ -546,6 +546,75 @@
 <li><input disabled="" type="checkbox"> #3：PNP 首頁正常</li>
 <li><input disabled="" type="checkbox"> #4：有 Cleanup completed. Deleted&#x3D;0</li>
 <li><input disabled="" type="checkbox"> #5：登入流程正常，ping 顯示你的 PNP 帳號</li>
+</ul>
+<h1 id="-15"><a href="#-15" class="headerlink" title=""></a></h1><h1 id="-16"><a href="#-16" class="headerlink" title=""></a></h1><h1 id="-17"><a href="#-17" class="headerlink" title=""></a></h1><hr>
+<h2 id="驗證「PNP-登出後，refresh-token-換新被拒」"><a href="#驗證「PNP-登出後，refresh-token-換新被拒」" class="headerlink" title="驗證「PNP 登出後，refresh_token 換新被拒」"></a>驗證「PNP 登出後，refresh_token 換新被拒」</h2><p>這一步在做什麼<br>確認整條撤銷連動是通的：</p>
+<p>使用者在 PNP 登出（UserToken.LogoutTime 被寫入）<br>→ access_token 過期，Claude Code 拿 refresh_token 去換新的<br>→ Authorization Server 呼叫 PNP 的 token-status（密鑰 B）<br>→ PNP 回 {“active”:false}<br>→ Authorization Server 拒絕換新 → Claude Code 要求重新登入</p>
+<p>token-status 本身之前已經用腳本測過（active: true／false 都驗證過），但「Authorization Server 在 refresh 時真的有呼叫它，而且會依結果拒絕」還沒有在真正的 PNP 上驗證過。<br>access_token 的效期是 30 分鐘，為了不用每次等 30 分鐘，暫時把效期改成 2 分鐘，驗證完再改回來（和上次 Interval 的做法相同）。</p>
+<ol>
+<li>暫時修改 OAuth repo 的 OAuth.AuthorizationServer&#x2F;Program.cs<br>找到：</li>
+</ol>
+<figure class="highlight csharp"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">options.SetAccessTokenLifetime(TimeSpan.FromMinutes(<span class="number">30</span>));</span><br></pre></td></tr></table></figure>
+<p>改成：</p>
+<figure class="highlight csharp"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">// TODO：測試「PNP 登出後 refresh 被拒」用 2 分鐘，驗證完成後改回 TimeSpan.FromMinutes(30)</span></span><br><span class="line">options.SetAccessTokenLifetime(TimeSpan.FromMinutes(<span class="number">2</span>));</span><br></pre></td></tr></table></figure>
+
+<ol start="2">
+<li>啟動服務</li>
+</ol>
+<ul>
+<li>Authorization Server：dotnet run –launch-profile https-pnp（身分來源是測試機 PNP）</li>
+<li>MCP Server：dotnet run –launch-profile https</li>
+<li>確認預設瀏覽器已經登入測試機的 PNP</li>
+</ul>
+<p>幾個重點說明</p>
+<ol>
+<li>為什麼要先等 access_token 過期：Claude Code 只有在 access_token 過期（或被 MCP Server 拒絕）時，才會拿 refresh_token 去換新的。Authorization Server 也只有在換新的時候，才會向 PNP 確認登入狀態。</li>
+<li>過期要多等一點時間：MCP Server 驗證 token 時容許 30 秒的時鐘差（ClockSkew），所以實際上大約 2 分 30 秒後，token 才會被拒絕。保險起見，等 3 分鐘以上。</li>
+<li>先做「沒登出」的對照組：先確認「沒登出時 refresh 會成功」，才能證明之後的失敗是因為登出，而不是 refresh 本身就壞了。</li>
+<li>PNP 的登出會寫入 UserToken.LogoutTime：這正是 IsTokenActive 判斷的依據（LogoutTime IS NULL）。所以一定要用 PNP 網頁上的登出功能，不能只是關掉瀏覽器或清除 cookie，否則 UserToken 不會被標記為登出。</li>
+<li>這一步只改 Authorization Server 的設定：PNP、MCP Server 都不用改，也不用重新發行。</li>
+</ol>
+<p>測試步驟</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>驗證什麼</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Claude Code（<code>D:\Homer\Test\mcp</code>，記得設定 <code>NODE_EXTRA_CA_CERTS</code>）：<code>/mcp</code> → <code>pnp-mcp</code> → 清除驗證 → Authenticate；然後呼叫 ping</td>
+<td>登入成功，ping 顯示你的 PNP 帳號</td>
+</tr>
+<tr>
+<td>等 3 分鐘以上，再呼叫一次 ping</td>
+<td>對照組：access_token 已過期，Claude Code 自動 refresh，PNP 回 <code>active:true</code>，refresh 成功，ping 正常回應，不需要重新登入</td>
+</tr>
+<tr>
+<td>在瀏覽器的 PNP 網頁按「登出」</td>
+<td>—</td>
+</tr>
+<tr>
+<td>再等 3 分鐘以上，呼叫 ping</td>
+<td>refresh 時 PNP 回 <code>active:false</code>，Authorization Server 拒絕，Claude Code 要求重新驗證（或回報驗證失敗）</td>
+</tr>
+<tr>
+<td>查看 PNP 的 <code>test_log.txt</code>（Ctrl + F5）</td>
+<td>第 2 步之後有一筆 <code>[InternalApi][sso.token-status] TokenId=... Active=True</code>；第 4 步之後有一筆 <code>Active=False</code>，而且兩筆的 TokenId 相同</td>
+</tr>
+<tr>
+<td>查看 Authorization Server 主控台</td>
+<td>第 4 步時有 refresh 被拒的 log</td>
+</tr>
+</tbody></table>
+<p>請執行後確認</p>
+<ul>
+<li><input disabled="" type="checkbox"> #1：登入成功</li>
+<li><input disabled="" type="checkbox"> #2：不需要重新登入，ping 正常</li>
+<li><input disabled="" type="checkbox"> #4：Claude Code 要求重新驗證，或顯示驗證失敗</li>
+<li><input disabled="" type="checkbox"> #5：test_log.txt 有 Active&#x3D;True 和 Active&#x3D;False 兩筆，TokenId 相同</li>
+<li><input disabled="" type="checkbox"> #6：Authorization Server 主控台有 refresh 被拒的訊息（請貼給我，遮掉 token）</li>
+<li><input disabled="" type="checkbox"> 測完後，把 Program.cs 改回 30 分鐘，並用 git status 確認 OAuth repo 沒有殘留這個修改</li>
 </ul>
 
       
